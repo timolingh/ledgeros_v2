@@ -1,0 +1,127 @@
+[
+  {
+    "original_path": "README.md",
+    "archive_path": "archived_docs/pre-production/README.md",
+    "sha256_before_link_repair": "4fc9c2a069bec074d0e79142be8278f47496223d8410442a8d3913c75bb72bf8"
+  },
+  {
+    "original_path": "docs/ai-agent-guidance.md",
+    "archive_path": "archived_docs/pre-production/docs/ai-agent-guidance.md",
+    "sha256_before_link_repair": "cd173bc76bbd013963dc6007744f38d8ae3c8eb3bc93a1ebf4a7dad40344dbf5"
+  },
+  {
+    "original_path": "docs/epic-09.md",
+    "archive_path": "archived_docs/pre-production/docs/epic-09.md",
+    "sha256_before_link_repair": "1993a6b05e22a355d2b697f0ac6a85f6479ab97809d8c98da34080d642cdbd69"
+  },
+  {
+    "original_path": "docs/feature-roadmap.md",
+    "archive_path": "archived_docs/pre-production/docs/feature-roadmap.md",
+    "sha256_before_link_repair": "a8f70b042afcb57d5565d1da6caf510394ee4a026712f789ad05308fb7f44786"
+  },
+  {
+    "original_path": "docs/technical-spec.md",
+    "archive_path": "archived_docs/pre-production/docs/technical-spec.md",
+    "sha256_before_link_repair": "c2109c682a05b593031859b0691c74f66cbaede958cb616046fa74bffd8360e3"
+  },
+  {
+    "original_path": "docs/user-manual.md",
+    "archive_path": "archived_docs/pre-production/docs/user-manual.md",
+    "sha256_before_link_repair": "c7837bf2bea54bd6567940e4b9070f1e06aafe06af772e977d95e5a490f80c9d"
+  },
+  {
+    "original_path": "archived_docs/README_EPIC_01_IMPLEMENTATION.md",
+    "archive_path": "archived_docs/README_EPIC_01_IMPLEMENTATION.md",
+    "sha256_before_link_repair": "7de0b0c3036cf7785fa1cc784f3ccffda519fb6f6158586d0675aadcbd5b22c2"
+  },
+  {
+    "original_path": "archived_docs/README_EPIC_02_IMPLEMENTATION.md",
+    "archive_path": "archived_docs/README_EPIC_02_IMPLEMENTATION.md",
+    "sha256_before_link_repair": "3c7b66ce31b389154733b9d53f8631c70c797ed2852464c267e66c463808d950"
+  },
+  {
+    "original_path": "archived_docs/README_EPIC_03_IMPLEMENTATION.md",
+    "archive_path": "archived_docs/README_EPIC_03_IMPLEMENTATION.md",
+    "sha256_before_link_repair": "66c01be275f9b45fec1e7ae5b2aec7db603552f18a76a7a99bf3f009ac91905a"
+  },
+  {
+    "original_path": "archived_docs/README_EPIC_04_IMPLEMENTATION.md",
+    "archive_path": "archived_docs/README_EPIC_04_IMPLEMENTATION.md",
+    "sha256_before_link_repair": "358014dd645abf90c7193d037488fadb83adfb5ee4dfa62260c4b23834ec2c01"
+  },
+  {
+    "original_path": "archived_docs/README_EPIC_05_IMPLEMENTATION.md",
+    "archive_path": "archived_docs/README_EPIC_05_IMPLEMENTATION.md",
+    "sha256_before_link_repair": "240a4cf7913cfd33b4d04478886dc223c17e0bc0f112748929c75515545e9170"
+  },
+  {
+    "original_path": "archived_docs/accounting-core-invariants.md",
+    "archive_path": "archived_docs/accounting-core-invariants.md",
+    "sha256_before_link_repair": "e9b6b2a381b55db981b7cef9112a4759e343a108f1eb74a4743e5a84952d23a5"
+  },
+  {
+    "original_path": "archived_docs/api-auth-idempotency.md",
+    "archive_path": "archived_docs/api-auth-idempotency.md",
+    "sha256_before_link_repair": "7558b855c6a4322d00aa64028ca1f286e2bbca2c0f0c4c968eb925cd9424d40b"
+  },
+  {
+    "original_path": "archived_docs/api-client-config-schema.md",
+    "archive_path": "archived_docs/api-client-config-schema.md",
+    "sha256_before_link_repair": "59a1f3a699fa001193a25d9ed2771563202df091d1c509d861ecae799cbae6d5"
+  },
+  {
+    "original_path": "archived_docs/epic-01-accounting-core.md",
+    "archive_path": "archived_docs/epic-01-accounting-core.md",
+    "sha256_before_link_repair": "ccda474bc190ea7a01e70890674af634eb6b35f425ae7fc05e1ff041ef0a0055"
+  },
+  {
+    "original_path": "archived_docs/epic-02-ar-ap.md",
+    "archive_path": "archived_docs/epic-02-ar-ap.md",
+    "sha256_before_link_repair": "12dafb044959c2c6fd12fd1b812ee634385130576cdf66b0229d0fbe00b04b49"
+  },
+  {
+    "original_path": "archived_docs/epic-03-banking-reconciliation.md",
+    "archive_path": "archived_docs/epic-03-banking-reconciliation.md",
+    "sha256_before_link_repair": "d210b8841d84d08b08542253e909832d8b660faedeeb823306d10652f66cc84f"
+  },
+  {
+    "original_path": "archived_docs/epic-04-reporting-tax-periods.md",
+    "archive_path": "archived_docs/epic-04-reporting-tax-periods.md",
+    "sha256_before_link_repair": "f82305d4d1fbb0ad17bcf5912fe0b30706baeb4d31c219c127dcd36d50e600c7"
+  },
+  {
+    "original_path": "archived_docs/epic-05-api-contract.md",
+    "archive_path": "archived_docs/epic-05-api-contract.md",
+    "sha256_before_link_repair": "2aea63e602370d714ddeb9b0174c6df0a3de803e244630b501d8ee48511daa66"
+  },
+  {
+    "original_path": "archived_docs/epic-05-api-integration.md",
+    "archive_path": "archived_docs/epic-05-api-integration.md",
+    "sha256_before_link_repair": "c72e2b7ac0a6f08d2ff0458ad631555ea0d26166afd18cff44e2a8c93b73084a"
+  },
+  {
+    "original_path": "archived_docs/epic-05-open-decisions.md",
+    "archive_path": "archived_docs/epic-05-open-decisions.md",
+    "sha256_before_link_repair": "8c86b7c59a2054fa3923c0a4b996e1d8caf23c4623b6994776dedf346a887077"
+  },
+  {
+    "original_path": "archived_docs/epic-06-ui-permissions-deploy.md",
+    "archive_path": "archived_docs/epic-06-ui-permissions-deploy.md",
+    "sha256_before_link_repair": "2bc090d81d9ce07bb60e57957d7510c28ce6e88176a15701d030fb8bbb0b56ea"
+  },
+  {
+    "original_path": "archived_docs/epic-implementation-guardrails.md",
+    "archive_path": "archived_docs/epic-implementation-guardrails.md",
+    "sha256_before_link_repair": "6751515727c62b2b1d6a6cc57b212d971a30c215d5f835d4ff23c10d5c601073"
+  },
+  {
+    "original_path": "archived_docs/ledgeros_accounting_module_prd.md",
+    "archive_path": "archived_docs/ledgeros_accounting_module_prd.md",
+    "sha256_before_link_repair": "bec88e41326fc7a3cd702a91cbf5a30835600d694d1efac042320b5ac3626fd9"
+  },
+  {
+    "original_path": "archived_docs/reporting-invariants.md",
+    "archive_path": "archived_docs/reporting-invariants.md",
+    "sha256_before_link_repair": "5829c1f11e67d0f3e404cd367accad2343f43673279b2c4c18356c8c1c395488"
+  }
+]

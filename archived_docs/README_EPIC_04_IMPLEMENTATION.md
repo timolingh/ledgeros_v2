@@ -1,3 +1,5 @@
+> Historical archive. Claims and examples reflect their original context. Run embedded commands from the repository root only in disposable test environments. See [archive index](INDEX.md).
+
 # LedgerOS Epic 4 Reporting, Periods, and Tax Support Implementation
 
 This document describes the Epic 4 implementation for LedgerOS, building on the foundational accounting core from Epic 1 plus the AR/AP and banking flows from Epics 2 and 3.
@@ -34,17 +36,17 @@ This document describes the Epic 4 implementation for LedgerOS, building on the 
 
 | Requirement | Source | Status | Code location | Test / manual check |
 |---|---|---|---|---|
-| Generate balance sheet | Epic 4 / PRD REPORT-002 | Implemented | `apps/accounting/services/reporting.py` | `apps/accounting/tests/test_reporting_service.py` |
-| Generate profit and loss | Epic 4 / PRD REPORT-003 | Implemented | `apps/accounting/services/reporting.py` | `apps/accounting/tests/test_reporting_service.py` |
-| Cash-basis P&L | Epic 4 / PRD BASIS-003, BASIS-007 | Implemented | `apps/accounting/services/reporting.py` | `apps/accounting/tests/test_reporting_service.py` |
-| Accrual-basis P&L | Epic 4 / PRD BASIS-003, BASIS-008 | Implemented | `apps/accounting/services/reporting.py` | `apps/accounting/tests/test_reporting_service.py` |
-| Saved report views persist and reload | Epic 4 / PRD REPORT-011, REPORT-012 | Implemented | `apps/accounting/models/reporting.py`, `apps/accounting/services/reporting.py`, `apps/accounting/api/views.py` | `apps/accounting/tests/test_reporting_service.py`, `apps/accounting/tests/test_reporting_api.py` |
-| Report drill-down | Epic 4 / PRD REPORT-010 | Implemented | `apps/accounting/services/reporting.py`, `apps/accounting/api/views.py` | `apps/accounting/tests/test_reporting_service.py`, `apps/accounting/tests/test_reporting_api.py` |
-| Report APIs | Epic 4 / PRD REPORT-017 | Implemented | `apps/accounting/api/views.py`, `apps/accounting/api/urls.py` | `apps/accounting/tests/test_reporting_api.py` |
-| Period summary and status visibility | Epic 4 / PRD PERIOD-001 to PERIOD-005 | Implemented | `apps/accounting/services/reporting.py`, `apps/accounting/api/views.py` | `apps/accounting/tests/test_reporting_service.py`, `apps/accounting/tests/test_reporting_api.py` |
-| Tax code configuration | Epic 4 / PRD TAX-001, TAX-005 | Implemented | `apps/accounting/models/reporting.py`, `apps/accounting/services/reporting.py` | `apps/accounting/tests/test_reporting_service.py` |
-| Tax summary reporting | Epic 4 / PRD TAX-003 | Implemented | `apps/accounting/services/reporting.py`, `apps/accounting/api/views.py` | `apps/accounting/tests/test_reporting_service.py`, `apps/accounting/tests/test_reporting_api.py` |
-| Dockerized runtime checks | Epic 4 / Epic guardrails | Implemented | `scripts/check.sh`, project Docker config | Manual commands below |
+| Generate balance sheet | Epic 4 / PRD REPORT-002 | Implemented | [apps/accounting/services/reporting.py](../apps/accounting/services/reporting.py) | [apps/accounting/tests/test_reporting_service.py](../apps/accounting/tests/test_reporting_service.py) |
+| Generate profit and loss | Epic 4 / PRD REPORT-003 | Implemented | [apps/accounting/services/reporting.py](../apps/accounting/services/reporting.py) | [apps/accounting/tests/test_reporting_service.py](../apps/accounting/tests/test_reporting_service.py) |
+| Cash-basis P&L | Epic 4 / PRD BASIS-003, BASIS-007 | Implemented | [apps/accounting/services/reporting.py](../apps/accounting/services/reporting.py) | [apps/accounting/tests/test_reporting_service.py](../apps/accounting/tests/test_reporting_service.py) |
+| Accrual-basis P&L | Epic 4 / PRD BASIS-003, BASIS-008 | Implemented | [apps/accounting/services/reporting.py](../apps/accounting/services/reporting.py) | [apps/accounting/tests/test_reporting_service.py](../apps/accounting/tests/test_reporting_service.py) |
+| Saved report views persist and reload | Epic 4 / PRD REPORT-011, REPORT-012 | Implemented | [apps/accounting/models/reporting.py](../apps/accounting/models/reporting.py), [apps/accounting/services/reporting.py](../apps/accounting/services/reporting.py), [apps/accounting/api/views.py](../apps/accounting/api/views.py) | [apps/accounting/tests/test_reporting_service.py](../apps/accounting/tests/test_reporting_service.py), [apps/accounting/tests/test_reporting_api.py](../apps/accounting/tests/test_reporting_api.py) |
+| Report drill-down | Epic 4 / PRD REPORT-010 | Implemented | [apps/accounting/services/reporting.py](../apps/accounting/services/reporting.py), [apps/accounting/api/views.py](../apps/accounting/api/views.py) | [apps/accounting/tests/test_reporting_service.py](../apps/accounting/tests/test_reporting_service.py), [apps/accounting/tests/test_reporting_api.py](../apps/accounting/tests/test_reporting_api.py) |
+| Report APIs | Epic 4 / PRD REPORT-017 | Implemented | [apps/accounting/api/views.py](../apps/accounting/api/views.py), [apps/accounting/api/urls.py](../apps/accounting/api/urls.py) | [apps/accounting/tests/test_reporting_api.py](../apps/accounting/tests/test_reporting_api.py) |
+| Period summary and status visibility | Epic 4 / PRD PERIOD-001 to PERIOD-005 | Implemented | [apps/accounting/services/reporting.py](../apps/accounting/services/reporting.py), [apps/accounting/api/views.py](../apps/accounting/api/views.py) | [apps/accounting/tests/test_reporting_service.py](../apps/accounting/tests/test_reporting_service.py), [apps/accounting/tests/test_reporting_api.py](../apps/accounting/tests/test_reporting_api.py) |
+| Tax code configuration | Epic 4 / PRD TAX-001, TAX-005 | Implemented | [apps/accounting/models/reporting.py](../apps/accounting/models/reporting.py), [apps/accounting/services/reporting.py](../apps/accounting/services/reporting.py) | [apps/accounting/tests/test_reporting_service.py](../apps/accounting/tests/test_reporting_service.py) |
+| Tax summary reporting | Epic 4 / PRD TAX-003 | Implemented | [apps/accounting/services/reporting.py](../apps/accounting/services/reporting.py), [apps/accounting/api/views.py](../apps/accounting/api/views.py) | [apps/accounting/tests/test_reporting_service.py](../apps/accounting/tests/test_reporting_service.py), [apps/accounting/tests/test_reporting_api.py](../apps/accounting/tests/test_reporting_api.py) |
+| Dockerized runtime checks | Epic 4 / Epic guardrails | Implemented | [scripts/check.sh](../scripts/check.sh), project Docker config | Manual commands below |
 | Trial balance API/report | PRD REPORT-001 | Deferred | N/A | Covered by Epic 1 selectors, not exposed as an Epic 4 API surface |
 | General ledger report | PRD REPORT-004 | Deferred | N/A | Planned for a later reporting epic |
 | AR aging / AP aging | PRD REPORT-005 / REPORT-006 | Deferred | N/A | Provided by subledger epics, not Epic 4 |

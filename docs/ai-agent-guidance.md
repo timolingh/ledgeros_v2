@@ -8,19 +8,20 @@ Before coding, read:
 
 ```text
 CLAUDE.md
-docs/technical-spec.md
-docs/accounting-core-invariants.md
-docs/reporting-invariants.md
-docs/epic-implementation-guardrails.md
-docs/api-auth-idempotency.md
-docs/api-client-config-schema.md
+docs/PRD.md
+archived_docs/pre-production/docs/technical-spec.md
+archived_docs/accounting-core-invariants.md
+archived_docs/reporting-invariants.md
+archived_docs/epic-implementation-guardrails.md
+archived_docs/api-auth-idempotency.md
+archived_docs/api-client-config-schema.md
 ```
 
-For UI/client work, also read:
+Historical references above supplement the current PRD; they do not define current product scope. For historical UI/client context, also read:
 
 ```text
-docs/user-manual.md
-docs/feature-roadmap.md
+archived_docs/pre-production/docs/user-manual.md
+archived_docs/pre-production/docs/feature-roadmap.md
 ```
 
 ## 2. Non-negotiable accounting rules
@@ -120,7 +121,7 @@ When changing APIs:
 
 When changing reporting:
 
-- Read `docs/reporting-invariants.md` first.
+- Read `archived_docs/reporting-invariants.md` first.
 - Define whether the report is as-of or period-based.
 - Define accrual/cash basis semantics.
 - Define sign rules.
@@ -134,7 +135,7 @@ When changing reporting:
 
 When building a bookkeeper UI:
 
-- Treat Django Admin as transitional only.
+- The current approved human scope is the existing Django auth/Admin flow and a single accounting operator role, with the limits described in `docs/PRD.md`. A dedicated bookkeeper UI is deferred.
 - Build safe workflow screens, not raw database editors.
 - Do not expose direct status editing.
 - Do not allow posted record deletion.
@@ -143,7 +144,7 @@ When building a bookkeeper UI:
 - Show audit history.
 - Keep accounting jargon minimal for non-technical users.
 
-Required screens:
+If dedicated UI work is explicitly authorized later, candidate workflow screens are:
 
 - Dashboard
 - Customers
@@ -213,16 +214,9 @@ If dependencies or environment prevent running checks, say exactly what could no
 
 ## 13. Documentation update rules
 
-Update docs when behavior changes.
+Product behavior, architecture, scope, invariants, and known gaps belong in the single living PRD at `docs/PRD.md`. Unselected code/issue dispositions remain pending in the linked gap review. Do not recreate separate manuals, technical specifications, or roadmaps.
 
-- User-facing operating behavior: update `docs/user-manual.md`.
-- Architecture or decisions: update `docs/technical-spec.md`.
-- Agent rules: update `docs/ai-agent-guidance.md`.
-- Roadmap/deferred scope: update `docs/feature-roadmap.md`.
-- Accounting invariants: update `docs/accounting-core-invariants.md` only when intentionally changing core rules.
-- Reporting semantics: update `docs/reporting-invariants.md`.
-
-Keep old epic READMEs as historical implementation notes. Do not delete them without explicit instruction.
+Keep agent rules in this file and `CLAUDE.md`. Historical specifications and implementation evidence are discoverable through `archived_docs/INDEX.md`; preserve them as historical records. Existing read-first engineering references above remain available at their archived locations. The current PRD and explicit user decisions take precedence over historical scope and behavior claims.
 
 ## 14. Things agents must not do
 

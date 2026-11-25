@@ -1,3 +1,5 @@
+> Historical archive. Claims and examples reflect their original context. Run embedded commands from the repository root only in disposable test environments. See [archive index](INDEX.md).
+
 # Accounting Core Invariants
 
 This document defines the Epic 1 ledger rules that future changes must preserve. If code, tests, or docs disagree with this file, stop and resolve the inconsistency before adding features.

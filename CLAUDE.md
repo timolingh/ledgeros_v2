@@ -2,6 +2,8 @@
 
 This system handles financial records. Treat accounting behavior as high-risk.
 
+The active product specification is `docs/PRD.md`. Archived specifications referenced below preserve engineering context; explicit user dispositions and the current PRD control product scope. Unresolved defects remain gaps, not approved accounting behavior.
+
 Core tenet:
 - LedgerOS must present itself as a generic accounting backend, not as a vertical app for a downstream domain.
 - Do not add downstream-domain concepts as first-class LedgerOS features unless they are truly shared accounting primitives.
@@ -12,7 +14,7 @@ Before coding:
 - Identify whether the change affects ledger entries, reports, balances, payments, invoices, reconciliations, taxes, 
 owner statements, tenant ledgers, or audit trails.
 - If accounting treatment is ambiguous, stop and ask.
-- Before changing ledger behavior, read `docs/accounting-core-invariants.md` and keep code, tests, and docs aligned with it.
+- Before changing ledger behavior, read `archived_docs/accounting-core-invariants.md` and keep code, tests, and docs aligned with it.
 
 Simplicity:
 - Prefer explicit domain functions over generalized abstractions.
@@ -37,9 +39,9 @@ Goal-driven execution:
 
 Before implementing or reviewing any epic, read and follow:
 
-- `docs/accounting-core-invariants.md`
-- `docs/epic-implementation-guardrails.md`
-- `docs/reporting-invariants.md`
+- `archived_docs/accounting-core-invariants.md`
+- `archived_docs/epic-implementation-guardrails.md`
+- `archived_docs/reporting-invariants.md`
 
 Every epic must include a requirement traceability matrix, explicit deferred/out-of-scope items, automated tests for implemented accounting invariants, and Docker-ready manual acceptance checks.
 

@@ -1,3 +1,5 @@
+> Historical archive. Claims and examples reflect their original context. Run embedded commands from the repository root only in disposable test environments. See [archive index](INDEX.md).
+
 # PRD — LedgerOS Accounting Module
 
 ## Standardized Accounting Core with Controlled Business Layer Interface

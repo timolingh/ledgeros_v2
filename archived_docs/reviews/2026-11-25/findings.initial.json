@@ -1,0 +1,299 @@
+[
+  {
+    "id": "G01",
+    "classification": "Confirmed defect",
+    "requirement": "PERM-003/004, NFR-SEC-002: authorize accounting operations",
+    "behavior": "A nonstaff Django user with no assigned permissions can create GL accounts through the API. Core endpoints use IsAuthenticated; admin uses staff/model permissions. Single-role scope does not resolve this access mismatch.",
+    "evidence": "api/views.py:AccountViewSet; config/settings/base.py:REST_FRAMEWORK",
+    "recommendation": "2",
+    "acceptance_target": "Define the single operator access predicate and reject all other users consistently on core read/write/action routes; prove denial leaves no accounting changes."
+  },
+  {
+    "id": "G02",
+    "classification": "Confirmed defect",
+    "requirement": "APIAUTH-005: HMAC-controlled accounting writes",
+    "behavior": "An API key authenticates writes whenever api_key_env is configured; there is no restriction to low-risk read routes. Reproduced key-only customer creation.",
+    "evidence": "api/authentication.py:ApiClientAuthentication; api/views.py:ApiSubmissionView",
+    "recommendation": "2",
+    "acceptance_target": "Key-only accounting POST requests fail even when a key is configured; scoped signed requests still succeed."
+  },
+  {
+    "id": "G03",
+    "classification": "Confirmed defect",
+    "requirement": "APIAUTH-006: reject reused nonces",
+    "behavior": "Identical idempotent replays return before checking nonce uniqueness. HMAC GETs never persist nonces; failed writes roll nonce reservations back.",
+    "evidence": "services/api_ingestion.py:_submit_api_request; api/authentication.py:ApiClientAuthentication",
+    "recommendation": "2",
+    "acceptance_target": "Reject reused signed-request nonces under the agreed read/write/failure policy while allowing retries with a fresh nonce and the same idempotency key."
+  },
+  {
+    "id": "G04",
+    "classification": "Confirmed defect",
+    "requirement": "APIAUTH-014: validate client YAML",
+    "behavior": "Quoted enabled: \"false\" becomes True. Unknown scopes/events and a plaintext secret field are accepted (the secret field is ignored). Config loads per request rather than validated at startup.",
+    "evidence": "services/api_ingestion.py:load_api_client_configs",
+    "recommendation": "2",
+    "acceptance_target": "Require boolean enabled and valid required keys, reject plaintext secret fields and unknown vocabulary, and provide deterministic configuration-validation errors."
+  },
+  {
+    "id": "G05",
+    "classification": "Confirmed defect",
+    "requirement": "API-003, NFR-REL-001: one result per source event",
+    "behavior": "The same sync external_id with identical accounting payload and a different idempotency key creates another journal. Reproduced one event record and two posted journals. Source identity is also not client-scoped.",
+    "evidence": "services/api_ingestion.py:submit_sync_event; models/integration.py:SyncEventRecord",
+    "recommendation": "2",
+    "acceptance_target": "A source event can create at most one accounting result across retry keys; conflicting data fails atomically. Decide whether source identities are shared across clients before changing uniqueness."
+  },
+  {
+    "id": "G06",
+    "classification": "Confirmed defect",
+    "requirement": "REPORT-010: drill-down reconciles to totals",
+    "behavior": "Accrual/balance-sheet detail total_amount sums unsigned line amounts. A 100 sale plus its 100 reversal reports revenue 0 but drill-down total 200. Synthetic current_earnings has no account drill-down.",
+    "evidence": "services/reporting.py:generate_report_drilldown",
+    "recommendation": "2",
+    "acceptance_target": "Signed rows and totals reconcile for revenue, expense, assets, liabilities, reversals, and contra lines; explicitly support or explain the earnings bridge detail."
+  },
+  {
+    "id": "G07",
+    "classification": "Confirmed defect",
+    "requirement": "GL-002, CONFIG-016, REPORT-001/002: preserve historical meaning",
+    "behavior": "save_account allows type/normal-balance changes after posting. Trial-balance and balance-sheet selectors omit inactive accounts. Reclassified revenue disappears from P&L; deactivated Cash makes balance-sheet difference -100 in the reproduction.",
+    "evidence": "services/writes.py:save_account; selectors/reporting.py:trial_balance_as_of; selectors/balances.py:trial_balance",
+    "recommendation": "2",
+    "acceptance_target": "Reject unsafe history-affecting reclassification; inactive accounts retain all historical report balances while rejecting new postings."
+  },
+  {
+    "id": "G08",
+    "classification": "Confirmed defect",
+    "requirement": "GL-004/009: validate at posting time",
+    "behavior": "Posting locks the journal and checks balance/period, but does not revalidate account activity, entity, line side, or line count. A valid draft posts after its revenue account is deactivated.",
+    "evidence": "services/posting.py:post_journal_entry",
+    "recommendation": "2",
+    "acceptance_target": "Revalidate all posting invariants against persisted lines/accounts atomically, including accounts changed since draft creation."
+  },
+  {
+    "id": "G09",
+    "classification": "Confirmed defect",
+    "requirement": "AR-004/005, AP-004/005: valid payment applications",
+    "behavior": "Invoice service accepts payment on a draft and reuse beyond invoice/payment balance; a 60 payment applied twice leaves a 100 invoice at -20. Bill service caps bill balance but permits reusing one 60 payment to settle 120 of a 200 bill. API invoice upper-bound check does not fix direct service or concurrency behavior.",
+    "evidence": "services/ar_ap.py:apply_payment_to_invoice/apply_payment_to_bill; models/ar_ap.py:PaymentApplication",
+    "recommendation": "2",
+    "acceptance_target": "Lock relevant records; enforce target/entity/source identity, posted target, positive amount, cumulative payment availability, and target balance for every shared write path."
+  },
+  {
+    "id": "G10",
+    "classification": "Confirmed defect",
+    "requirement": "AR-003, AP-003: subledger totals equal GL",
+    "behavior": "Document posting services use line sums without requiring equality to header total_amount. A header of 100 with lines of 80 posts 80 while outstanding remains 100. API serializers validate totals, direct services do not.",
+    "evidence": "services/ar_ap.py:post_invoice/post_bill",
+    "recommendation": "2",
+    "acceptance_target": "Reject inconsistent totals, dates, entities, and account mappings before any document status, journal, or audit changes; ensure concurrent attempts cannot post a document twice."
+  },
+  {
+    "id": "G11",
+    "classification": "Confirmed defect",
+    "requirement": "AR-007, AP-006: safe credit applications",
+    "behavior": "Credit services do not cap credits at outstanding balance or check target state. A 150 credit against a 100 invoice yields -50. Partial credits do not consistently update document status; full credits set paid.",
+    "evidence": "services/ar_ap.py:issue_customer_credit/issue_vendor_credit",
+    "recommendation": "2",
+    "acceptance_target": "Apply credits only to eligible posted targets, with explicit over-credit policy, correct partial/full status and no negative unintended subledger balances."
+  },
+  {
+    "id": "G12",
+    "classification": "Confirmed defect",
+    "requirement": "BASIS-004, API-004: preserve requested accounting date",
+    "behavior": "credit_date is required by the API serializer but ignored by the service. Credits and refund aliases use the server current date and its period.",
+    "evidence": "api/ingestion_serializers.py:ApiCreditCreateSerializer; services/api_ingestion.py:submit_credit_event; services/ar_ap.py:issue_customer_credit",
+    "recommendation": "2",
+    "acceptance_target": "Persist and post on the validated requested credit date; reject its closed/locked period and prove atomic rollback."
+  },
+  {
+    "id": "G13",
+    "classification": "Confirmed defect",
+    "requirement": "AR/AP refund workflow: reverse payment cash flow",
+    "behavior": "/refunds/ calls credit services, creates a CreditMemo and reduces revenue/expense and AR/AP; it creates no cash refund or original-payment linkage. Existing tests explicitly accept credit-memo behavior.",
+    "evidence": "api/views.py:RefundSubmissionView; services/api_ingestion.py:submit_credit_event; tests/test_api_ingestion.py:test_credit_and_refund_submissions_create_credit_memos",
+    "recommendation": "2",
+    "acceptance_target": "Define customer/vendor refund entries and original payment/credit linkage, enforce refund limits, preserve idempotency, and prove actual cash movement rather than issuing a second credit."
+  },
+  {
+    "id": "G14",
+    "classification": "Confirmed defect with policy choices",
+    "requirement": "BASIS-005/007/009, REPORT-016: cash recognition",
+    "behavior": "Cash P&L allocates the entire applied amount over only eligible revenue/expense lines and ignores document/settlement journal state. A fully paid bill with asset 80/expense 20 reports expense 100, still 100 after payment reversal. Direct cash journals/bank fees are omitted; per-line cent rounding has no residual allocation.",
+    "evidence": "services/reporting.py:_cash_basis_pl_from_payments/_cash_basis_detail_rows",
+    "recommendation": "2",
+    "acceptance_target": "Agree eligible cash events including card payments, mixed lines, reversals, direct cash journals, and rounding; recognize only the correct share and make detail reconcile exactly."
+  },
+  {
+    "id": "G15",
+    "classification": "Confirmed defect",
+    "requirement": "BANK-005/007: reconcile to accounting books",
+    "behavior": "Bank balance sums BankTransaction rows rather than GL; payment/manual journals do not create bank rows and journal reversal does not offset the bank selector. Reversed 100 deposit leaves bank balance 100 and GL Cash 0. Completion compares statement to this operational balance.",
+    "evidence": "selectors/banking.py:bank_account_balance; services/banking.py:complete_bank_reconciliation",
+    "recommendation": "2",
+    "acceptance_target": "Use a defined GL-backed bank balance and explicit linkage for receipts/payments/reversals; prove bank, GL, and reconciliation totals agree without double posting."
+  },
+  {
+    "id": "G16",
+    "classification": "Confirmed defect",
+    "requirement": "PERIOD-003, GL-009: preserve locked periods",
+    "behavior": "Core API can PATCH locked-period date bounds via save_accounting_period although admin makes locked periods read-only. Existing posted entries can then fall outside their assigned period.",
+    "evidence": "services/writes.py:save_accounting_period; api/views.py:AccountingPeriodViewSet; admin.py:AccountingPeriodAdmin",
+    "recommendation": "2",
+    "acceptance_target": "Apply shared locked-period/date-history protections to API/admin/service paths and prevent changing historical period membership implicitly."
+  },
+  {
+    "id": "G17",
+    "classification": "Confirmed partial implementation",
+    "requirement": "AUDIT-001/003, CONFIG-006, APIAUTH-010: audit material actions",
+    "behavior": "save_account and save_accounting_period edits do not write domain audit rows; admin period creation bypasses period_created. Some HMAC failures, stale timestamps, scope denials, and validation failures lack audit events. Audit API omits actor; AuditLog has no entity field.",
+    "evidence": "services/writes.py; services/periods.py; api/authentication.py; api/serializers.py:AuditLogSerializer; signals.py",
+    "recommendation": "2",
+    "acceptance_target": "Define auditable successes/security failures, record actor/client, relevant before/after values and context, expose needed identity, and exclude credentials/signatures."
+  },
+  {
+    "id": "G18",
+    "classification": "Ambiguous requirement conflict",
+    "requirement": "UI-001\u2013014, STACK-004, PERM-001/002: human operating scope",
+    "behavior": "Old PRD requires dedicated UI and roles; later Epic 9 says single role and existing Django auth/admin. Admin has no customer/vendor/invoice/bill/payment/credit registrations and banking workflow records are read-only, so it cannot complete the whole accounting loop.",
+    "evidence": "admin.py; config/urls.py; archived decision: pre-production/docs/epic-09.md",
+    "recommendation": "1",
+    "acceptance_target": "Confirm admin-only single-role scope and fully describe its operational limits, or retain complete human workflows as required gaps. A doc update must not call absent workflows available."
+  },
+  {
+    "id": "G19",
+    "classification": "Ambiguous requirement conflict",
+    "requirement": "PERIOD-002/003/004: close/reopen semantics",
+    "behavior": "Old PRD specifies elevated soft close and locked reopen with reason. Current transitions are open/closed/locked; closed and locked reject posting, locked is terminal, closed reopen accepts an empty reason. Later core invariants specify this narrower lifecycle.",
+    "evidence": "transition_rules.py; services/periods.py:change_period_status",
+    "recommendation": "1",
+    "acceptance_target": "Choose lifecycle and reopen reason/authority policy explicitly; preserve desired rules as gaps if they differ from code."
+  },
+  {
+    "id": "G20",
+    "classification": "Documentation drift",
+    "requirement": "AR-001/010/011/012, AP-001/004, BANK-004, API-008: integration scope",
+    "behavior": "Explicit customer/vendor upserts, strict customer provisioning, manual bank deposits/withdrawals, bill-status reads, liability-funded bill payments and verified legacy journal linking exist. Old docs call banking deferred, payments clearing-first, and external party creation forbidden. Internal API numbering is separate from preserved external references; supplier reference is optional metadata.",
+    "evidence": "api/urls.py; services/api_ingestion.py; selectors/bill_status.py; migrations/0011_paymentapplication_journal_entry.py; migrations/0012_bill_supplier_invoice_number.py",
+    "recommendation": "1",
+    "acceptance_target": "Document exact current contracts, ownership, numbering, statuses and recovery limits; distinguish explicit provisioning from implicit creation and manual banking from absent feeds."
+  },
+  {
+    "id": "G21",
+    "classification": "Missing desired capability",
+    "requirement": "AR-006/008, AP-007: overpayments and document voiding",
+    "behavior": "API rejects overpayments; there is no unapplied-credit workflow. Invoice/Bill voided enum exists but no void service/route. Generic JE reversal does not void or repair document/application state.",
+    "evidence": "models/ar_ap.py; services/ar_ap.py; services/api_ingestion.py:submit_payment_event; api/urls.py",
+    "recommendation": "3",
+    "acceptance_target": "Track explicit overpayment allocation and document void/correction workflows, preserving accounting history and settlement consistency; document current rejection/recovery boundaries."
+  },
+  {
+    "id": "G22",
+    "classification": "Missing desired capability",
+    "requirement": "GL-007, AR-009, AP-008, REPORT-001/004/005/006: report library",
+    "behavior": "Trial-balance selectors exist but no dedicated trial-balance endpoint; no AR/AP aging or filtered general-ledger report. Journal listing and saved-view account drill-down provide narrower detail. Two old epics defer aging to each other.",
+    "evidence": "selectors/balances.py; selectors/reporting.py; services/reporting.py; api/urls.py",
+    "recommendation": "3",
+    "acceptance_target": "Define report endpoints/filters and aging buckets/as-of semantics; prove subledger totals reconcile to control accounts with explicit reconciling items."
+  },
+  {
+    "id": "G23",
+    "classification": "Partially implemented desired capability",
+    "requirement": "REPORT-008/009/011/012: configurable saved reports",
+    "behavior": "ReportView stores filters/display_settings, but run_report_view ignores them. Only type, date and basis affect results; predefined grouping, columns and sort settings are not executed.",
+    "evidence": "models/reporting.py:ReportView; services/reporting.py:run_report_view",
+    "recommendation": "3",
+    "acceptance_target": "Implement supported typed settings or reject unsupported settings; saved configurations must alter output as documented and rerun reproducibly."
+  },
+  {
+    "id": "G24",
+    "classification": "Missing desired capability",
+    "requirement": "TAX-002/003/004/005: tax automation",
+    "behavior": "Tax codes store US/CA labels/rates/liability mapping; invoice lines have no tax code/calculation. tax_summary reports current whole-account balances, with no period tax-collected attribution; shared liability accounts can repeat across codes.",
+    "evidence": "models/reporting.py:TaxCode; models/ar_ap.py:InvoiceLine; services/reporting.py:tax_summary",
+    "recommendation": "3",
+    "acceptance_target": "Keep mapping available, tax calculation/posted liability/exemptions/jurisdiction-period collected-tax reporting explicitly planned with separate accounting acceptance examples."
+  },
+  {
+    "id": "G25",
+    "classification": "Ambiguous scope; missing capability",
+    "requirement": "IMPORT-001\u2013008, REPORT-007/013, BANK-002: CSV",
+    "behavior": "Original PRD requires CSV import/export; Epic 9 says docs-only. No general CSV command/parser/export renderer exists. YAML COA import is the only file ingestion workflow.",
+    "evidence": "management/commands/import_coa.py; services/chart_import.py; api/urls.py; archived decision: pre-production/docs/epic-09.md",
+    "recommendation": "1",
+    "acceptance_target": "Confirm docs-only/deferred CSV scope; state plainly that there is no executable CSV workflow. Retain desired CSV capabilities as gaps if required."
+  },
+  {
+    "id": "G26",
+    "classification": "Partially implemented desired capability",
+    "requirement": "CONFIG-010/013/014/017\u2013020: chart configuration",
+    "behavior": "YAML import validates account codes/types and applies updates atomically, but has no dry-run, preview, schema version, hierarchy, create-only, metadata-only or replace-setup modes. Changes apply immediately. Historical safety is covered separately by G07.",
+    "evidence": "management/commands/import_coa.py; services/chart_import.py",
+    "recommendation": "3",
+    "acceptance_target": "Specify implemented YAML fields and audit result; track preview-before-apply and approved modes without pretending they exist."
+  },
+  {
+    "id": "G27",
+    "classification": "Missing desired capability",
+    "requirement": "API-009, NFR-REL-003: durable rejected events and status lookup",
+    "behavior": "Successful submissions persist request/response records. Failed submissions roll back request records; no event-status or idempotency lookup endpoint/failure queue exists. Sync failed/last_error fields are not an implemented failure-processing workflow.",
+    "evidence": "models/integration.py; services/api_ingestion.py:_submit_api_request/submit_sync_event; api/urls.py",
+    "recommendation": "3",
+    "acceptance_target": "Define durable non-secret failure records and scoped status lookup, preserving atomic accounting writes and safe retry behavior."
+  },
+  {
+    "id": "G28",
+    "classification": "Missing desired capability",
+    "requirement": "BASIS-001, UI-003, CONFIG-007: workspace settings",
+    "behavior": "No CompanyWorkspace or accounting-basis/fiscal/numbering settings model or feature-flag system exists. P&L defaults to accrual; entity is a deployment default rather than a workspace relation.",
+    "evidence": "models/accounts.py:Entity; models/reporting.py:ReportView; services/reporting.py:generate_profit_and_loss; config/settings/base.py",
+    "recommendation": "3",
+    "acceptance_target": "Document deployment-single-entity behavior; track workspace defaults/feature flags only if still desired, including precedence for per-report basis."
+  },
+  {
+    "id": "G29",
+    "classification": "Ambiguous accounting policy",
+    "requirement": "AR-007, AP-006: multi-line credit allocation",
+    "behavior": "Credits always offset the first invoice/bill line account, even when several accounts contributed to the source. No specified proportional or selected-line credit policy exists.",
+    "evidence": "services/ar_ap.py:issue_customer_credit/issue_vendor_credit",
+    "recommendation": "1",
+    "acceptance_target": "Choose first-line, proportional, or explicit line allocation and describe examples; any chosen behavior different from code remains a known gap until fixed."
+  },
+  {
+    "id": "G30",
+    "classification": "Missing desired capability",
+    "requirement": "APIAUTH-009/011: rotation and observability",
+    "behavior": "One HMAC secret_env is supported per client; no simultaneous active/next secret. No Integration Console or read-only API client/request-status interface. Config changes are read per request.",
+    "evidence": "services/api_ingestion.py:ApiClientConfig/load_api_client_configs; api/urls.py; admin.py",
+    "recommendation": "3",
+    "acceptance_target": "Track bounded dual-secret rotation with expiration and non-secret client/request observability, or explicitly defer them."
+  },
+  {
+    "id": "G31",
+    "classification": "Partially implemented deployment; unverified operations",
+    "requirement": "NFR-DEP, NFR-SEC-003/004, NFR-REL-004: production readiness",
+    "behavior": "Docker/Compose launch development runserver with local settings by default; .env.example uses development defaults. Production settings only disable DEBUG, set secure cookies and trust a proxy header. No production server dependency, STATIC_ROOT/static serving, backup/restore automation, TLS/proxy deployment, or .dockerignore. COPY . may include local secrets/data. Health endpoint does exist.",
+    "evidence": "Dockerfile; docker-compose.yml; pyproject.toml; config/settings/base.py/production.py; api/views.py:HealthCheckView",
+    "recommendation": "3",
+    "acceptance_target": "Track production serving/static/TLS/trusted-proxy/secret packaging, least-exposure database settings, logging and restore drills. Document health accurately; make no claim that production deployment has been verified."
+  },
+  {
+    "id": "G32",
+    "classification": "Ambiguous boundary and partial implementation",
+    "requirement": "ENTITY-000/001-MVP/002-MVP/003-MVP: hidden entity",
+    "behavior": "Most resources scope to default entity; /entities/ lists all entities, audit rows are global without an entity key, and unknown entity_id fields are generally ignored rather than explicitly rejected. No workspace abstraction or multi-entity isolation contract exists.",
+    "evidence": "api/views.py:EntityViewSet/AuditLogViewSet; models/audit.py:AuditLog; models/accounts.py:Entity; api/ingestion_serializers.py",
+    "recommendation": "1",
+    "acceptance_target": "Confirm a single deployment/entity contract and desired metadata exposure; document global audit accurately. If alternate entity input must be rejected, retain that as an explicit gap."
+  },
+  {
+    "id": "G33",
+    "classification": "Evidence gap / optional future scope",
+    "requirement": "NFR-PERF-001/002, NFR-REL-002/004, OQ-013 and future roadmap",
+    "behavior": "No load/concurrency benchmark, browser compatibility run, production restart/restore drill or live integration validation was performed. Reporting includes per-account/per-application loops; numbering scans existing documents without dedicated locking. Future feeds, approvals, attachments, webhooks, multi-entity/currency and domain apps remain absent.",
+    "evidence": "services/reporting.py; services/api_ingestion.py:_next_document_number; tests/; Dockerfile",
+    "recommendation": "1",
+    "acceptance_target": "State the measured test evidence only; define performance targets and release verification separately. Keep optional capabilities explicitly planned or out of scope, without invented dates or guarantees."
+  }
+]

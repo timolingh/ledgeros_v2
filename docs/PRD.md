@@ -1,0 +1,330 @@
+# LedgerOS product requirements
+
+Updated 2026-11-25. LedgerOS is a generic accounting backend for a single set of books per deployment. It owns the double-entry ledger, accounting documents, settlement records, bank reconciliation records, and accounting reports. External applications own their business workflows and submit accounting facts through controlled APIs.
+
+This specification describes current functionality and desired behavior together. **Available** means implemented on the stated surface. **Partial** means an implemented path has a stated limitation or defect. **Planned** means desired functionality is absent and its implementation/disposition remains pending. **Out of scope** means it is outside the current product boundary. No planned capability has an implied delivery date.
+
+The documentation dispositions for G18, G19, G20, G25, G29, G32 and G33 have been applied. [G01 · #30](https://github.com/timolingh/ledgeros_v2/issues/30)–[G17 · #45](https://github.com/timolingh/ledgeros_v2/issues/45) are now tracked as high-priority public issues; their code defects remain open and no fixes were implemented. Nine other findings await disposition. The [gap review](../archived_docs/reviews/2026-11-25/gap-review.md) supplies detailed evidence and disposition status. Every gap is explained beside its affected capability below; reading historical documents is unnecessary to understand the product.
+
+## Contents
+
+- [Purpose and boundaries](#purpose)
+- [Users and permissions](#access)
+- [Records and relationships](#records)
+- [Setup and configuration](#setup)
+- [General ledger and accounting periods](#ledger)
+- [Receivables and payables](#documents)
+- [Banking and reconciliation](#banking)
+- [Reports and tax](#reports)
+- [Integration contract](#integration)
+- [Audit and recovery](#audit)
+- [Deployment and quality](#quality)
+- [Deferred and excluded capabilities](#scope)
+
+<a id="purpose"></a>
+## Purpose and boundaries
+
+**STACK-001–006, UI-010, REPORT-014/015/018.** The implementation uses Python 3.12+, Django, Django REST Framework, PostgreSQL, and Docker Compose. Django Admin is the existing human interface. There is no separate SPA or dedicated bookkeeping application. Accounting mutations belong in transactional domain services; API/admin/command surfaces should invoke those services. Reports use accounting-owned queries rather than client-supplied SQL or external business tables.
+
+Primary users are technical accounting operators who configure accounts and periods, accountants who inspect and correct entries, and integration developers who submit accounting documents and payments. A nontechnical bookkeeper cannot complete all daily work through the current Admin surface. The product is useful as an integrated backend; it is not a complete standalone bookkeeping UI.
+
+LedgerOS records accounting cash movements; it does not send money, charge cards, fetch bank feeds, or execute payment rails. Recording a liability-funded bill payment represents funding already determined by the caller. Customer/vendor records are accounting counterparties, not CRM or purchasing workflows. Property, lease, tenant, security-deposit lifecycle, payroll, inventory operations, and other industry-specific workflows belong in external products.
+
+**ENTITY-000, ENTITY-001-MVP–004-MVP — available with boundary limits; G32 documentation applied.** Services normally resolve the entity with slug `default`, lazily creating it when needed. Accounts, periods, documents, integration records, and reports follow that default entity. There is no CompanyWorkspace model, per-workspace provisioning, or supported multi-company tenancy. Entity foreign keys provide a possible future schema path, not an isolation guarantee. `/entities/` exposes all entity metadata to authenticated Django users; AuditLog has no entity field and audit reads are global. Unknown `entity_id` input is generally ignored by serializers rather than explicitly rejected. Clients must not use entity input to select books.
+
+Acceptance for the current boundary: supported accounting workflows operate against the deployment default; documentation makes global metadata/audit exposure explicit and does not claim multi-entity access control. Rejecting alternate entity input or hiding metadata remains a future explicit behavior decision rather than an implemented guarantee. Evidence: [entity model](../apps/accounting/models/accounts.py), [view scoping](../apps/accounting/api/views.py).
+
+<a id="access"></a>
+## Users and permissions
+
+**UI-001–014, STACK-004, PERM-001/002 — current Admin/auth scope; G18 documentation applied.** The current human operating model is one accounting operator role using built-in Django authentication and Admin. There is no product-specific multi-role workflow or approval model. Django users, groups, model permissions, staff flags, and superuser behavior still exist; “single role” does not disable those framework controls.
+
+| Surface | Current access and capabilities | Limits |
+|---|---|---|
+| Django Admin `/admin/` | Staff access plus Django model permissions; setup for accounts, bank accounts, periods, saved reports and tax codes; journal entry editor with post/reverse actions; audit inspection | Customer, vendor, invoice, bill, payment and credit models are not registered; banking transaction, statement, match, reconciliation and sync-event records are read-only |
+| Core API under `/api/v1/` | Django session or Basic authentication and `IsAuthenticated`; accounts, periods, journals, saved report views, tax codes, reports, entity metadata and audit reads | No product role predicate or Django model-permission enforcement on these API viewsets |
+| Integration submissions and bank/bill reads | Configured API client authentication; resource scope, plus allowed event type on submissions | These clients do not automatically authenticate to the core session/Basic API |
+| Health `/api/v1/health/` | Public; checks database connectivity | Not a business-integrity, migration, backup or full readiness check |
+
+Admin status fields for journals and periods are read-only; actions call posting/reversal/period services. Posted journals are read-only and cannot be deleted through these application surfaces. Banking workflow mutations are service-only except deposit/withdrawal submissions. Saved report definitions can be managed in Admin, but there is no custom financial-report UI.
+
+**PERM-003/004, NFR-SEC-001/002/006 — partial; [G01 · #30](https://github.com/timolingh/ledgeros_v2/issues/30) open.** Desired behavior is consistent authorization across human API and Admin operations. Current core API authentication permits a nonstaff user with no assigned accounting permissions to create an account. Acceptance for a fix: define the single operator access predicate, deny other users consistently on reads/writes/actions, and prove denial creates no accounting changes. This remains a defect despite the narrower role scope. Evidence: [settings](../config/settings/base.py), [views](../apps/accounting/api/views.py), [Admin](../apps/accounting/admin.py).
+
+Complete AR/AP entry, reconciliation, dashboards, report export, client status and error-queue screens are absent. They must not be advertised as Admin functionality. A future UI must use explicit service-backed actions, preserve posted facts and show validation/audit history; the former dedicated-screen list is deferred product work, not a current release requirement.
+
+<a id="records"></a>
+## Records and relationships
+
+Money fields generally use fixed decimal values with two decimal places; API monetary values are represented as decimal strings. There is no currency or exchange-rate model. A deployment must use one agreed currency; multi-currency validation/conversion is unavailable.
+
+| Record | Meaning, relationships and identity | States |
+|---|---|---|
+| Entity | Deployment default accounting context; accounts and operational records refer to it | Active flag, default flag |
+| Account | Entity-unique code, name, type, normal balance, active flag; journal lines reference it | Active/inactive |
+| AccountingPeriod | Inclusive start/end dates, name, status and close/lock timestamps; journals reference a period | `open`, `closed`, `locked` |
+| JournalEntry / JournalLine | Dated header, source, actor/timestamps, period, debit/credit lines; a reversal references its original | `draft`, `posted`, `reversed` |
+| Customer / Vendor | Entity-unique accounting code and name, optional default AR/AP account; invoices/bills reference them | `active`, `inactive` |
+| Invoice / InvoiceLine | Customer, internal number, optional external number/client, date, due date, total and account lines | `draft`, `posted`, `partially_paid`, `paid`, `voided` |
+| Bill / BillLine | Vendor equivalent; separate optional supplier invoice reference | Same document states |
+| Payment / PaymentApplication | Payment stores source type/source ID, funding account, date and amount; application links it to an invoice or bill and an applied amount | No separate payment lifecycle status; `is_credit_adjustment` distinguishes synthetic credits |
+| CreditMemo | Customer/vendor credit amount, date and reason; a synthetic Payment/Application reduces the document balance | No separate credited document state |
+| BankAccount / BankTransaction | Bank identity linked to an asset ledger account; operational deposit/withdrawal may reference its posted journal | Account active/inactive; transaction deposit/withdrawal |
+| BankStatementLine / BankReconciliation / Match | Signed statement line; reconciliation bank/date range/ending balance; one-to-one match between statement line and bank transaction | Reconciliation `open`, `completed` |
+| ReportView / TaxCode | Saved report type/basis/dates/settings; tax code rate/jurisdiction mapped to a liability account | Tax active flag; report type and basis enums |
+| ApiRequestRecord | Entity/client/event/key identity, nonce, request hash/payload, original response and resulting object/journal identifiers | Response status stored after successful processing |
+| SyncEventRecord | Source system/event/external identity, source object/time/payload, request hash and response | `received`, `processed`, `failed` enum; failed is not a wired failure workflow |
+| AuditLog | Action, record type/ID, optional Django actor, source, timestamp and metadata | Immutable through normal model/Admin/API operations; no entity relationship |
+
+Operational document-to-journal relationships are not uniformly direct foreign keys. Invoice/bill posting journal IDs are recorded in audit/submission results. Bill applications created by the current settlement service have a unique optional journal link; older applications and current invoice applications may not. These distinctions affect reversal detection and recovery.
+
+Evidence: [models](../apps/accounting/models/__init__.py), [AR/AP](../apps/accounting/models/ar_ap.py), [integration](../apps/accounting/models/integration.py), [banking](../apps/accounting/models/banking.py).
+
+<a id="setup"></a>
+## Setup and configuration
+
+**GL-001, CONFIG-001–005/008/009/011/012/015 — available within the fields described here.** Accounts have entity-unique codes, valid accounting types and matching normal balances: assets/expenses are debit-normal; liabilities/equity/revenue are credit-normal. There is no parent hierarchy or separate nonposting/control-account flag. Operators configure reference records through supported Admin/API/service paths; `.env` and YAML provide runtime/file configuration. Markdown is documentation, not machine configuration.
+
+The setup sequence is database schema migration, default chart/account setup, creation of non-overlapping periods covering activity dates, and explicit counterparty/bank mapping. `import_coa PATH` reads YAML with a nonempty `accounts` list. Each account requires `code`, `name`, `type`, `normal_balance`; `is_active` is optional. Codes must be distinct, types/sides valid, and normal balances match type. The import creates/updates matching codes atomically, leaves omitted accounts intact, and audits created/updated/unchanged counts. The command applies immediately; it has no preview. The sample chart is setup material, not accounting transaction data.
+
+**GL-002, CONFIG-013/016 — partial; [G07 · #2](https://github.com/timolingh/ledgeros_v2/issues/2) open.** Historical account meaning must survive setup changes. Current `save_account` allows type/normal-balance changes even after posting; active-only trial/balance-sheet selectors hide balances when an account is deactivated. Reclassifying posted revenue changes P&L and deactivating Cash can unbalance the balance sheet. Acceptance: prohibit unsafe reclassification and retain inactive accounts in historical reports while blocking new postings.
+
+**CONFIG-010/014/017–020 — planned; G26 open.** Dry-run create/update/reject preview, create-only mode, safe metadata mode, replace-draft-setup mode, explicit schema version and hierarchy validation are absent. Acceptance: implement typed, validated modes with a nonmutating preview before approved apply; preserve posted account history. Account editing/import is not evidence that these modes exist. Evidence: [writes](../apps/accounting/services/writes.py), [chart import](../apps/accounting/services/chart_import.py), [command](../apps/accounting/management/commands/import_coa.py).
+
+**IMPORT-001–008, BANK-002, REPORT-007/013 — deferred executable CSV; G25 documentation applied.** There is no general CSV importer/exporter, bank-statement CSV parser, customer/vendor CSV loading, opening-balance CSV workflow, or report/journal CSV output. The approved current scope describes file movement limitations rather than adding a dedicated import/export UI. YAML chart import remains available. Desired CSV row validation, balanced opening journals and configurable report export remain deferred capabilities; prose examples must not imply an executable CSV path.
+
+**BASIS-001, CONFIG-007, UI-003 — planned; G28 open.** Workspace default accounting basis, fiscal/numbering settings and feature flags have no settings model/workflow. P&L defaults to accrual and accepts a report-level basis. Acceptance for future defaults: define persisted settings and override precedence without changing historical accounting dates or journal facts.
+
+<a id="ledger"></a>
+## General ledger and accounting periods
+
+### Journal entry workflow
+
+**GL-003–006/008/009, NFR-REL-001 — available with [G08 · #36](https://github.com/timolingh/ledgeros_v2/issues/36) validation limits.** Create a draft using date, description and at least two debit/credit lines with positive amounts, active default-entity account codes and equal nonzero debit/credit totals. A period must exist for the date even for a draft. Drafts are validated, unposted entries rather than incomplete work-in-progress. Draft updates can replace date, description and lines through the shared service. Drafts never affect ledger balances.
+
+Posting reloads/locks the entry, requires draft status, resolves its date's period and requires `open`, rechecks balance, and atomically sets period/status/posting timestamp and audit record. Creating and posting in one transaction rolls back the entire entry on posting failure; posting a previously saved draft leaves that draft unposted on failure. Direct API status writes and generic journal PUT/DELETE are rejected. The intended immutability guarantee is through supported surfaces; arbitrary ORM/SQL writes are not an approved accounting interface.
+
+**[G08 · #36](https://github.com/timolingh/ledgeros_v2/issues/36) open — posting-time validation.** Current posting does not revalidate persisted line count/side/entity/account activity. A draft can post after its account is deactivated. Acceptance: atomically revalidate all persisted posting facts, including changes since draft creation. This is a defect, not permission to post inactive accounts.
+
+Reversal requires an original normal posted entry and an explicit valid reversal date (API defaults to today's date; Admin uses today's date). It posts a new entry with debit/credit sides swapped, links it through `reversal_of`, marks the original reversed with actor/time, and audits. The original can be reversed once; reversal entries cannot themselves be reversed. The reversal date must have an open period even if the original period is closed. On rejection the original remains posted and no reversal persists. Restoring an economic effect requires a new normal entry with an explanatory description, not a reversal chain.
+
+Ledger-affecting statuses are **posted and reversed**. A reversed original stays in historical balances; its posted reversal offsets it on the reversal date. Debit-normal balance = debits minus credits; credit-normal balance = credits minus debits. Example: post Dr Cash 100 / Cr Revenue 100, then reverse in a later period: the original period retains the sale, cumulative balances after reversal net to zero.
+
+Evidence: [posting](../apps/accounting/services/posting.py), [reversal](../apps/accounting/services/reversal.py), [balance selectors](../apps/accounting/selectors/balances.py), [posting tests](../apps/accounting/tests/test_posting_service.py).
+
+### Period workflow
+
+**PERIOD-001–005 — current lifecycle; G19 documentation applied.** Period ranges are inclusive and the shared save service rejects overlaps within the entity. Allowed transitions are open to closed/locked, closed to open/locked, and unchanged status. Locked is terminal. Both closed and locked reject postings. There is no soft-close override, elevated posting mode, or locked-period reopening workflow. Closed-period reopening accepts an optional reason; a nonempty reason is not currently required. Status changes audit before/after status and supplied reason.
+
+The close process is to review period activity and reporting exceptions, resolve them, then explicitly close or lock. These reviews are an operator responsibility; no automated checklist or approvals gate the status action. A closed period may be reopened through the existing service/action for corrections and closed again. A locked period has no supported reopen recovery path; bypassing the status rule is not a product workflow.
+
+**[G16 · #44](https://github.com/timolingh/ledgeros_v2/issues/44) open — date-history protection.** API period PATCH can change locked-period dates despite Admin making them read-only; period dates can then disagree with previously assigned journal dates. Desired acceptance: use one shared locked/history protection for all surfaces and prohibit implicit historical membership changes. Period creation/edit auditing also remains incomplete under [G17 · #45](https://github.com/timolingh/ledgeros_v2/issues/45).
+
+Evidence: [transitions](../apps/accounting/transition_rules.py), [period services](../apps/accounting/services/periods.py), [save service](../apps/accounting/services/writes.py), [period model](../apps/accounting/models/periods.py).
+
+<a id="documents"></a>
+## Receivables and payables
+
+### Counterparty setup and document posting
+
+**AR-001/002/003/010/011/012, AP-001/002/003 — available API/service workflows; G20 documentation applied.** Create counterparties explicitly before submitting documents. Customer/vendor upsert finds the entity accounting code, creates missing records or updates name/status and supplied default AR/AP mapping. Creating a counterparty requires a default active account. Existing records without a default must receive one before use. Accounts must resolve to the default entity; the current mapping validators do not enforce AR asset/AP liability account types. Counterparty active/inactive states are stored; a complete inactive-counterparty posting policy is not enforced.
+
+Strict customer provisioning creates a missing customer, verifies an exact name/status/AR match without updating an existing one, or rejects a conflict without mutation. It also rechecks live data on retry; a prior successful response cannot hide a later counterparty conflict. There is no vendor equivalent. Recovery for provisioning conflict is operator review of the mapping; silently falling back to mutable upsert changes the contract.
+
+Invoice and bill submissions resolve existing party codes, require a nonempty line list, active account codes, matching header/line totals, valid dates, and due date on/after document date. They create a draft operational document and immediately post it atomically. Unknown parties are rejected; document submissions never implicitly create them. Service callers may create draft documents separately, but Admin has no document editor and there is no API draft-document endpoint.
+
+| Action | Current journal effect |
+|---|---|
+| Post invoice | Dr customer default AR for line sum; Cr each invoice line account |
+| Post bill | Dr each bill line account; Cr vendor default AP for line sum |
+| Apply customer payment | Dr payment funding account; Cr customer default AR |
+| Apply vendor payment | Dr vendor default AP; Cr payment funding account |
+| Customer credit | Dr first invoice line account; Cr AR |
+| Vendor credit | Dr AP; Cr first bill line account |
+
+Invoice line accounts normally represent revenue; bill lines may represent expense or asset accounts. Current API resolvers validate existence/activity rather than a complete semantic account-role policy. Tax computation is not part of these journal templates.
+
+**[G10 · #38](https://github.com/timolingh/ledgeros_v2/issues/38) open — shared posting consistency.** Direct document posting sums lines without requiring header `total_amount` equality, and validation/locking is not equivalent to the API's validation. A 100 header with 80 of lines posts 80 while showing 100 outstanding. Desired acceptance: enforce dates, totals, entity/account mappings and one-time document posting atomically in the shared services, including concurrent callers.
+
+Internal numbers are entity-unique. API-generated numbers use `API-INV-`/`API-BILL-` plus a scanned numeric suffix with at least four digits. This is not a workspace numbering sequence or a concurrency-safe numbering guarantee. External numbers are preserved separately and unique per entity/client/number. Bill `supplier_invoice_number` is optional, blank allowed, maximum 255 characters and not unique; it is distinct from both internal and external identity. Historical bills remain blank without backfill. Retrying old responses can omit the new field because responses are replayed unchanged.
+
+Evidence: [ingestion serializers](../apps/accounting/api/ingestion_serializers.py), [document services](../apps/accounting/services/ar_ap.py), [submission services](../apps/accounting/services/api_ingestion.py), [supplier-reference tests](../apps/accounting/tests/test_supplier_invoice_number.py).
+
+### Payments and settlement status
+
+**AR-004/005, AP-004/005, BASIS-004/005 — partial; [G09 · #37](https://github.com/timolingh/ledgeros_v2/issues/37) open.** API payment input selects `invoice` or `bill`, a client-owned external source reference, positive amount and payment date. It rejects amounts above current outstanding. The payment and application post together on an open accounting date and update target status to partially paid or paid. No network money transfer occurs.
+
+Default API funding is reserved account `1000 Cash` (asset/debit). Account `1010 Undeposited Funds` is available for explicit clearing use, but payments are not forced through it. Existing reserved codes must have their expected name/type/normal balance. Bill payments alone accept `funding_account_code`: an active asset or liability account distinct from the vendor AP account. Invoice requests reject funding selection and historical-event linking fields. Example: a 100 bill paid by card creates Dr AP 100 / Cr card liability 100, settles the bill, and leaves Cash unchanged.
+
+[G09 · #37](https://github.com/timolingh/ledgeros_v2/issues/37) acceptance: applications must match the payment's source/target/entity, require an eligible posted target, remain within target outstanding and cumulative unused payment amount, and lock the relevant records. Currently invoice service permits application on a draft and repeated use beyond balance; bill service caps bill balance but can reuse the same payment amount. A 60 payment applied twice can settle 120. API checks are not a substitute for shared-service integrity.
+
+**AR-006 — planned; G21 open.** The API rejects overpayment; it does not create unapplied customer/vendor credit. Desired acceptance: explicitly store and allocate excess without losing its funding, counterparty or audit linkage. This is separate from a credit memo.
+
+For verified historical bill settlement, a bill payment may supply `existing_sync_event_id`. The service requires the event to belong to the default entity, exactly one successful request journal owned by the authenticated client, a posted unreversed non-reversal journal with exactly the expected AP debit/funding credit/amount, and no previous application of that journal. It links the original journal without reposting, uses the original journal date as payment date, and creates the application/status change. This linking path is not a new posting into the original period. Failure leaves journal count/balances unchanged; missing ownership, ambiguity, mismatch or reversal requires operator reconciliation rather than replacement posting or guessing. Arbitrary manual journal IDs are not accepted.
+
+**API-BILL-STATUS-001 — available.** Bill GET accepts 1–100 repeated `external_bill_number` filters and returns only the client's matching bills. Results include document status, total, amount paid, amount credited, outstanding and supplier reference. Outstanding = header total minus all applications; credits are distinguished using the payment credit-adjustment flag. Derived payment statuses are `not_posted`, `voided`, `needs_review`, `paid`, `partially_paid`, `unpaid`. Draft/void status takes precedence; negative balances or a linked application journal that is not posted trigger review. Older applications without links cannot be assumed unreversed. Missing references are omitted, not a cross-client lookup facility. GET does not mutate accounting state.
+
+Example: bill 100, payment 40 and credit 10 reports paid 40, credited 10, outstanding 50. It is a current settlement view, not as-of aging or GL attribution of unallocated journals. Evidence: [bill selector](../apps/accounting/selectors/bill_status.py), [settlement tests](../apps/accounting/tests/test_api_ingestion.py).
+
+### Credits, refunds and document corrections
+
+**AR-007, AP-006 — partial; G29 documentation applied.** Credits offset the **first source line account**, not a proportional or selected-line allocation. An invoice with revenue lines 60 and 40 receiving credit 10 debits the first revenue account 10 and credits AR 10; the second line account is unchanged. A synthetic credit-adjustment Payment/Application reduces outstanding; cash P&L excludes these synthetic applications. This describes the current allocation limit and does not approve alternative accounting treatment. Full credits mark a document paid; there is no credited state.
+
+**[G11 · #39](https://github.com/timolingh/ledgeros_v2/issues/39) open — credit eligibility/amount/status.** Current services do not require eligible posted state, cap credit at outstanding, or consistently update partial-credit document status. A 150 credit against 100 can create -50 outstanding. Acceptance: explicit over-credit policy, valid target/state, consistent partial/full status and no unintended negative balances; retain transactional rollback on failure.
+
+**[G12 · #40](https://github.com/timolingh/ledgeros_v2/issues/40) open — date.** Required API `credit_date` is ignored; services use server current date and its accounting period. Acceptance: persist/post the requested validated date and reject its closed/locked period atomically. A supplied date is not currently a reliable backdating facility.
+
+**[G13 · #41](https://github.com/timolingh/ledgeros_v2/issues/41) open — refund semantics.** `/refunds/` is presently a credit-event alias: it creates CreditMemo/application and the credit journal above, without cash movement or original-payment linkage. A true customer/vendor refund is desired but absent. Acceptance: define original payment/credit linkage, refund limits and cash entries, keep safe retries, and prove it does not issue a second credit in place of returning money. This endpoint must not be described as a completed cash refund.
+
+**AR-008, AP-007 — planned; G21 open.** The `voided` enum has no service-backed void workflow. A generic journal reversal does not void the associated invoice/bill, reopen its balance or remove applications. Desired acceptance: a coordinated, auditable correction/void workflow preserves original facts and synchronizes document, applications and GL. Until implemented, document/settlement exceptions require explicit operator investigation; there is no automatic repair operation.
+
+<a id="banking"></a>
+## Banking and reconciliation
+
+**BANK-001/003/004/005/006/007 — partial.** Bank accounts link to an active, debit-normal asset account in the same entity. Multiple bank records may exist and the model does not require unique ledger-account linkage. Available transaction services record positive deposits or withdrawals with an offset account. Deposit posts Dr bank ledger / Cr offset; withdrawal posts Dr offset / Cr bank ledger. API submission rejects inactive bank records and resolves active offset accounts. Posting, operational BankTransaction and audit creation are transactional.
+
+Reconciliation is currently a service workflow with read-only Admin records and integration GET access. Create a bank/date-range reconciliation and signed statement lines; match each statement line to one operational bank transaction. Both dates must be inside the reconciliation range; entity/bank must agree; deposits require positive statement amounts and withdrawals negative amounts; signed statement amount and matched transaction amount must agree exactly. Unique constraints prevent matching a line or transaction more than once across reconciliations. Split, partial and automated matches are not supported.
+
+Completion requires an open reconciliation, all statement lines for its bank/date range matched to it, and its statement ending balance equal to the calculated operational bank balance at end date. It stores `completed` and cleared balance (sum of matched signed transactions), then audits. Cleared balance is matched activity, not an opening-plus-closing balance. Completion does not itself post a journal. Completed records cannot accept new matches via the service; no unmatch, reopen or reconciliation-adjustment workflow is exposed. Failed validation keeps reconciliation open and existing matches intact; resolve the discrepancy before retrying.
+
+**[G15 · #43](https://github.com/timolingh/ledgeros_v2/issues/43) open — reconciliation to GL.** Current bank balance = all operational deposits minus withdrawals, optionally through an as-of date. It does not read GL or account for journal reversal. Payments/manual journals can affect the linked account without corresponding bank rows. A reversed deposit 100 leaves bank balance 100 while GL Cash is 0, and completion compares to the wrong source for this case. Desired acceptance: define a GL-backed bank balance and explicit linkage for funding, manual entries and reversals without double posting. A completed operational reconciliation is not proof of GL agreement while this defect remains.
+
+CSV import, bank-feed aggregation, automatic matching, bank transfers as a coordinated workflow and a human reconciliation workspace are absent. Manual deposit/withdrawal APIs are available and must be distinguished from those absent capabilities. Evidence: [bank services](../apps/accounting/services/banking.py), [bank models](../apps/accounting/models/banking.py), [selector](../apps/accounting/selectors/banking.py), [tests](../apps/accounting/tests/test_banking_services.py).
+
+<a id="reports"></a>
+## Reports and tax
+
+### Definitions and available outputs
+
+**REPORT-001–003/014–017, BASIS-002/003/006/008.** Ledger reporting includes posted and reversed original entries; drafts are excluded. Date ranges are inclusive. Money is signed according to account meaning, with revenue credits positive/debits negative, expense debits positive/credits negative; assets debit-positive, liabilities/equity credit-positive. Derived earnings do not require a closing journal.
+
+| Output | Scope and source | Current surface and limitations |
+|---|---|---|
+| Account posted balance | All-time posted/reversed journal debits/credits interpreted by normal balance | Account API/Admin; no report basis override |
+| Trial balance | Account debit/credit aggregates and normal balance, all-time or service as-of | Selectors only; inactive-account exclusion is [G07 · #2](https://github.com/timolingh/ledgeros_v2/issues/2); no dedicated trial-balance route |
+| Balance sheet | Accrual, cumulative journal balances through `as_of`; assets, liabilities, equity plus derived revenue minus expense through the same date | Report GET or saved view; `difference = assets - liabilities - equity` after earnings; inactive accounts cause [G07 · #2](https://github.com/timolingh/ledgeros_v2/issues/2) |
+| Accrual P&L | In-range revenue/expense journal lines, including contra activity and reversed originals | Report GET or saved view; net income = revenue minus expense |
+| Cash P&L | Payment applications dated in range, excluding synthetic credit adjustments; allocates over eligible source revenue/expense lines | Report GET or saved view; partially correct allocation/state behavior is [G14 · #42](https://github.com/timolingh/ledgeros_v2/issues/42) |
+| Period summary | Posted/reversed entries and lines dated within the period, count/debits/credits/balance check plus period status | Period detail action; activity only, not cumulative ending balance |
+| Tax summary | Active tax codes and current linked liability-account balances | Report GET; mapping summary rather than collected-tax calculation |
+
+Balance sheet's synthetic `current_earnings` is labeled “Current period earnings” in output but is actually cumulative revenue minus expense through as-of, without a fiscal-year boundary. Its net income is included in equity; the absence of a closing entry is intentional. Balance sheet is accrual-only; cash-basis balance sheet is unsupported. P&L output labels selected basis. Saved-view validation rejects inappropriate balance-sheet dates/basis and invalid P&L date order; direct report generation does not provide equivalent reversed-range validation. Period metadata identifies the report end/as-of period when one exists, not a transaction filter replacing the report dates.
+
+### Cash recognition and drill-down
+
+**BASIS-004/005/007/009 — partial; [G14 · #42](https://github.com/timolingh/ledgeros_v2/issues/42) open.** The current recognition event is **payment application on payment date**, not bank clearing, deposit or reconciliation. It allocates each application proportionally over only revenue lines for invoices or expense lines for bills and rounds each allocation independently to cents. It omits direct cash journals/bank fees and does not filter application source/settlement journal state. Card-funded bill applications participate because the algorithm does not inspect funding type.
+
+A 100 bill with asset 80 and expense 20, fully paid, currently reports cash expense 100 rather than 20; reversing its settlement does not remove that recognition. Desired acceptance: agree recognition treatment for mixed accounts, card funding, direct cash movements, reversals and credits; allocate the correct share with an explicit residual-cent policy and reconcile detail exactly. These accounting choices remain open, rather than being silently decided by this document.
+
+**REPORT-010 — partial; [G06 · #35](https://github.com/timolingh/ledgeros_v2/issues/35) open.** Saved-view account drill-down returns supporting journal rows for accrual/balance sheet or allocated applications for cash. Accrual detail currently adds unsigned amounts, so a 100 sale and 100 reversal produce total 200 while P&L revenue is 0. Synthetic earnings has no real account lookup. Desired acceptance: signed detail totals match each displayed amount including contra/reversal cases; support or explicitly explain earnings-bridge detail. Inactive/nonexistent account lookups do not provide a complete validated error contract.
+
+### Saved views and missing reports
+
+**REPORT-008/009/011/012 — partial; G23 open.** A saved view has entity-unique name, report type, basis, dates, filters and display settings. Running it recomputes current data, not a frozen snapshot. Only type/basis/dates affect execution: filters, grouping, visible columns and sort settings are stored but ignored. Views are entity-shared, not creator-private permission scopes. Acceptance: implement a typed supported settings contract or reject unsupported settings and ensure saved output honors it.
+
+**GL-007, AR-009, AP-008, REPORT-004–006 — planned; G22 open.** There is no AR/AP aging report or full account/date/status-filtered GL report. Journal listing and account drill-down do not meet those requirements. Desired aging reports list counterparty, document, due date, outstanding and aging buckets as-of, reconciling to AR/AP control balances with explicit adjustments. Desired GL/trial-balance reports expose date/account filtering and totals tied to posted lines. No dedicated trial-balance endpoint exists even though selectors do. CSV export is deferred under G25.
+
+Evidence: [report services](../apps/accounting/services/reporting.py), [as-of selectors](../apps/accounting/selectors/reporting.py), [report model](../apps/accounting/models/reporting.py), [report service tests](../apps/accounting/tests/test_reporting_service.py), [report API tests](../apps/accounting/tests/test_reporting_api.py).
+
+### Tax scope
+
+**TAX-001 — available; TAX-002–006 — partial/planned; G24 open.** TaxCode stores code, name, fractional rate, jurisdiction `us` or `ca`, active flag and same-entity active liability account. A rate cannot be negative. This is a configurable liability-account mapping with US/California labels, not a tax-compliance engine. Invoice lines have no tax-code field and posting does not calculate sales tax, exemptions, use tax or tax liability.
+
+Current tax summary repeats the linked account's current ledger balance for each active code; multiple codes sharing one account can repeat the same balance. There is no tax-collected attribution by code, jurisdiction or period. Desired acceptance: separately model taxable/exempt invoice-line treatment, journal tax liabilities and credit adjustments, then produce reconciled period/jurisdiction collected-tax reports; tax export/filing is absent. A manually posted tax liability can appear in the mapping summary without implying automatic tax calculation.
+
+<a id="integration"></a>
+## Integration contract
+
+### Routes, scopes and input
+
+All paths below are under `/api/v1/` with trailing slash. Integration submission paths are POST-only except bill GET. Methods and field names are contractual; there is no generic event-envelope endpoint. **API-001/004–008/011–013, APIAUTH-001–004/007/008/013/015 — available with the explicit gaps below.**
+
+| Integration route | Required scope / allowed POST event | Payload and result |
+|---|---|---|
+| `customers/` | `customers` / `customer.upsert_requested` | Accounting code, name, optional status/default AR code; customer result; create 201 or update 200 |
+| `customers/provision/` | Same authorization as customer upsert | Same payload but AR required; create 201, exact-match 200, conflict 400; stored request event is `customer.provision_requested` |
+| `vendors/` | `vendors` / `vendor.upsert_requested` | Vendor equivalent using default AP; create/update result |
+| `invoices/` | `invoices` / `invoice.post_requested` | Customer code, external invoice number, invoice/due dates, total, lines of account code/amount/optional description; document and journal result |
+| `bills/` POST | `bills` / `bill.post_requested` | Vendor equivalent with bill/due dates, external bill number and optional supplier reference; bill and journal result |
+| `bills/` GET | `bills`; no event-type check | Repeated external bill filters; current scoped settlement results as specified above |
+| `payments/` | `payments` / `payment.post_requested` | Source type/reference, date, amount; bill-only funding/link options; payment, application and journal result |
+| `credits/` | `credits` / `credit.post_requested` | Source type/reference, credit date, amount, optional reason; CreditMemo and journal result; [G11 · #39](https://github.com/timolingh/ledgeros_v2/issues/39)/[G12 · #40](https://github.com/timolingh/ledgeros_v2/issues/40) apply |
+| `refunds/` | `credits` / `refund.post_requested` | Same shape and credit workflow; cash-refund defect [G13 · #41](https://github.com/timolingh/ledgeros_v2/issues/41) applies |
+| `bank-deposits/`, `bank-withdrawals/` | `banking` / `bank.deposit_requested`, `bank.withdrawal_requested` respectively | Bank account ID, date, amount, offset account code, optional memo; bank transaction and journal result |
+| `bank-accounts/`, `bank-reconciliations/` GET list/detail | `banking`; no event-type check | Default-entity records, operational balances and reconciliation state; not scoped to creating client |
+| `sync-events/` | `sync_events` / `sync.event_received` | Source system, domain event type, external ID, source object type/ID, occurred-at datetime, arbitrary JSON payload; event result and optional journal |
+
+The core session/Basic API exposes GET/POST/PATCH for accounts, periods, draft journals, saved reports and tax codes; generic PUT/DELETE are disabled. Explicit actions are `periods/{id}/change_status/`, `periods/{id}/summary/` GET, `journal-entries/{id}/post/`, `journal-entries/{id}/reverse/`, `reports/{id}/run/` POST and `reports/{id}/drilldown/` GET with `account_code`. Standard report GETs are `reports/balance_sheet/?as_of=YYYY-MM-DD`, `reports/profit_and_loss/?start_date=...&end_date=...&basis=accrual|cash`, and `reports/tax_summary/`. Entity and audit routes are read-only. Core resource detail routes follow DRF IDs. This is not a public arbitrary query interface.
+
+### Authentication and configuration
+
+API client YAML is loaded using `LEDGEROS_API_CLIENTS_CONFIG`; no configured path gives an empty client registry. Current fields are `client_id`, `enabled` (defaults true), `secret_env`, nonempty `scopes` and `allowed_event_types` lists, and optional `api_key_env`. Secret references must resolve to runtime environment values. Client IDs are unique; disabled clients are rejected. No API credential is stored as a database secret or returned through client management. There is no client configuration editor or status endpoint.
+
+HMAC headers are `X-LedgerOS-Client-Id`, `X-LedgerOS-Timestamp` (Unix seconds), `X-LedgerOS-Nonce` and `X-LedgerOS-Signature` (hex HMAC-SHA256). Timestamp skew is at most 300 seconds. Canonical signature input is the six fields below separated by newline:
+
+```text
+client_id
+UPPERCASE_HTTP_METHOD
+request_path_without_query_string
+timestamp_header
+nonce_header
+SHA256_HEX(canonical_body)
+```
+
+For JSON, canonical body sorts object keys and uses compact separators with UTF-8 encoding. A request with no body hashes empty bytes, not `{}`. Path includes the trailing slash. Query parameters are not signed by the current implementation. Scope/event authorization remains required after successful authentication.
+
+**APIAUTH-005, NFR-SEC-008 — partial; [G02 · #31](https://github.com/timolingh/ledgeros_v2/issues/31) open.** Desired accounting submissions require HMAC. Current optional `X-LedgerOS-API-Key` can authenticate POSTs without HMAC whenever a client has `api_key_env`; there is no low-risk-read restriction. Acceptance: reject key-only accounting writes while preserving correctly scoped signed submissions.
+
+**APIAUTH-014 — partial; [G04 · #33](https://github.com/timolingh/ledgeros_v2/issues/33) open.** YAML loader coerces `enabled` with Python truthiness, so quoted `"false"` enables a client; it accepts unknown scope/event vocabulary and ignores a plaintext `secret` field. Acceptance: require typed/known configuration, reject plaintext-secret fields and provide deterministic validation before reliance on the registry. Secrets remain outside committed YAML even though the loader fails to enforce every schema expectation.
+
+**APIAUTH-009/011 — planned; G30 open.** Each client has one HMAC secret reference; simultaneous active/next secrets, timed rotation and Integration Console/request observability are absent. Acceptance: bounded dual-secret validity and non-secret status/failure visibility without exposing credential values. Changing one environment reference is possible but not seamless overlapping rotation.
+
+### Idempotency, events and retries
+
+**API-002/003, APIAUTH-006 — partial.** POST needs `Idempotency-Key` or a nonempty `idempotency_key` in the raw request payload; the header takes precedence. The payload fallback is read by the view even though ingestion serializers do not declare that field. Idempotency identity is entity/client/event type/key. Hashes are based on validated payloads, including resolved account metadata/objects rather than exclusively raw request JSON. Same identity and matching validated hash returns the original stored status/payload; different hash is rejected. Some live party/account validation precedes replay; strict customer provisioning intentionally rechecks current data. Replay is not an unconditional bypass of current validation.
+
+**[G03 · #32](https://github.com/timolingh/ledgeros_v2/issues/32) open — nonce protection.** Successful new request records enforce client/nonce uniqueness, but identical-key replay returns before checking it; failed submissions roll the nonce record back and read requests do not reserve nonces. Acceptance: define and enforce nonce reuse behavior across signed writes, reads and failures while preserving same-key/fresh-nonce retries. Clients should use a fresh nonce on every attempt and keep the same business-operation key for an unchanged retry. Current gaps must not be represented as full replay protection.
+
+**API-SYNC-001 — available with [G05 · #34](https://github.com/timolingh/ledgeros_v2/issues/34).** Sync payload may carry `accounting_entries`: a nonempty list of account code, `direction` debit/credit, amount and optional line description. These post one balanced journal on `occurred_at.date()` using active accounts and an open period. Event is stored `processed` when posting occurs, otherwise `received`; returned event status is built before the update and can still say received even when a journal was posted. An empty/non-list entries value does not cause posting. Generic payload storage does not transfer ownership of downstream business semantics into LedgerOS.
+
+**[G05 · #34](https://github.com/timolingh/ledgeros_v2/issues/34) open — source-event uniqueness.** Sync source identity is entity/source system/domain event/external ID, with another uniqueness constraint on entity/source/event/idempotency key; it is not client-scoped. Same external event under a new request key can create a second journal. Acceptance: at most one accounting result per agreed source identity across retry keys, reject conflicting data atomically, and explicitly decide client/source sharing policy. Until fixed, stable operation keys are essential; uniqueness of the event record alone is not proof of one posting.
+
+On schema/mapping/period failure, expected accounting services raise validation errors and roll back their transactional changes. Views return DRF field/message errors, normally 400; not every database/config exception is translated into a stable structured error code. Authentication/permission failures use DRF's configured responses; no custom universal 401 contract is promised. On uncertain network delivery, retain the same operation key and unchanged payload, sign with a fresh nonce and retry; never generate a new key simply to evade a conflict. On changed-payload conflict, investigate the original operation before submitting a separately identified correction.
+
+Evidence: [routes](../apps/accounting/api/urls.py), [views](../apps/accounting/api/views.py), [authentication](../apps/accounting/api/authentication.py), [ingestion](../apps/accounting/services/api_ingestion.py), [API ingestion tests](../apps/accounting/tests/test_api_ingestion.py).
+
+<a id="audit"></a>
+## Audit and recovery
+
+**AUDIT-001–004, CONFIG-006, APIAUTH-010, NFR-SEC-005 — partial; [G17 · #45](https://github.com/timolingh/ledgeros_v2/issues/45) open.** Successful journal creation/update/post/reversal, period status changes, chart import, bank workflows, report/tax saves, document posting/application/credit and successful submissions write domain audit rows. Rows hold action, record identity, timestamp, source and optional Django actor; API submission metadata identifies the client. Django Admin also has its own framework history, which is not a substitute for domain audit coverage.
+
+Failed Django login attempts and selected API authentication failures write best-effort security audit rows without passwords/signatures/authorization headers. Not all stale timestamps, malformed signatures/bodies, scope denials or accounting validation failures are recorded. `save_account` and period metadata saves omit domain audit rows; Admin period creation bypasses the audited period-create wrapper. Domain audit API omits actor even though the model has it; audit rows are global without entity. Acceptance: define auditable actions/security failures, preserve relevant actor/client/context and before/after data, expose needed identity and exclude secret/replay material. No claim of complete failed-attempt or configuration-change coverage is warranted.
+
+Normal AuditLog model instance edits/deletes are rejected, Admin disallows additions/changes/deletes, and API is read-only. There is no database-level tamper-proof log, retention policy, or protection against privileged raw SQL/queryset bypass.
+
+**API-009, NFR-REL-003 — planned; G27 open.** Success records retain request payload/hash and original response/result IDs. Failed submissions roll back their request record; there is no durable rejected-event queue, public event-status lookup or idempotency lookup endpoint. Sync `failed`/`last_error` fields are not an implemented retry processor. Acceptance: non-secret durable failure evidence and client-scoped status lookup, preserving accounting atomicity. Request payloads can contain arbitrary sync data; clients must not submit credentials or sensitive business data merely to use the storage boundary.
+
+Recovery is explicit: invalid draft inputs can be corrected and retried; rejected accounting writes must be fixed at their source; valid posted GL corrections use reversal/new entry. Bill settlement GET can flag linked reversals as needs_review but does not repair them. Unlinked legacy applications cannot infer journal reversal status. There is no supported blanket repost, delete-history, force-status, automatic allocation of arbitrary journals, failed-event reprocessor or locked-period reopening operation.
+
+Evidence: [audit model](../apps/accounting/models/audit.py), [audit service](../apps/accounting/services/audit.py), [login hook](../apps/accounting/signals.py), [auth-audit tests](../apps/accounting/tests/test_auth_audit.py).
+
+<a id="quality"></a>
+## Deployment and quality
+
+**NFR-DEP-001–014, CONFIG-001–003, NFR-REL-002/004, NFR-SEC-003/004/007 — container capability with production gaps; G31 open.** PostgreSQL is the supported database; versioned Django migrations are present. Compose provides PostgreSQL 16 with persistent named storage and a web container. No Windows-only or cloud-provider-specific runtime is required; access is browser/HTTP based. This does not establish tested browser/OS compatibility or hosted-service availability.
+
+Current Dockerfile/Compose run Django's development server and default to local settings. `.env.example` contains development defaults. Production settings disable DEBUG, enable secure cookies and trust a forwarded HTTPS header, but there is no production server dependency/static serving configuration, packaged TLS/reverse-proxy deployment, tested backup/restore procedure, monitoring stack or `.dockerignore`. `COPY .` may include local secrets/data in an image. Database port exposure in local Compose is not a production access policy. Public health returns ok on database connection or 503 on operational connection failure, without inspecting books or migrations.
+
+Desired production acceptance: suitable production serving/static delivery, trusted proxy/TLS controls, protected secrets and build context, restricted database exposure, observable failures, durable storage and demonstrated restore/recovery. These remain unresolved work, not prerequisites certified by the documentation rewrite. No production deployment was performed.
+
+**NFR-PERF-001–004, OQ-013 — evidence limits; G33 documentation applied.** There are no agreed numeric latency/throughput SLOs, maximum supported data volume, or browser support matrix. Report code includes per-account/per-application loops and number generation scans current documents; no claim of safe concurrent numbering or bounded report latency follows from functional tests. Performance/load/concurrency, browser, restart, restore and live integration acceptance remain unverified. Optional roadmap ideas have no approved implementation/date commitments.
+
+The preserved validation entry point is [scripts/check.sh](../scripts/check.sh), which runs containerized Django system check, migration drift check and pytest. For accounting behavior changes, validation must assert journal lines, balance/subledger/report effects, audit and rollback/permission failures. Existing tests cover supported ledger, AR/AP, banking, reporting and ingestion scenarios; that is not evidence of complete requirements coverage. Focused checks that assert a reproduced defect are evidence of that defect, not accounting acceptance. Deployment, browser, load, concurrency and restore acceptance require separate evidence before those guarantees can be claimed.
+
+Evidence: [Dockerfile](../Dockerfile), [Compose](../docker-compose.yml), [dependencies](../pyproject.toml), [production settings](../config/settings/production.py). Historical run results and documentation validation are retained with the [review evidence](../archived_docs/reviews/2026-11-25/gap-review.md), outside the product requirements.
+
+<a id="scope"></a>
+## Deferred and excluded capabilities
+
+**ENTITY-001–006, API-010, APIAUTH-012, REPORT-018, NFR-DEP-003/009.** Multi-entity selection/isolation, consolidation, intercompany accounting, multi-currency, OAuth client credentials, outbound webhooks, managed hosting, native clients and controlled SQL analytics are deferred possible extensions. They are not available functionality or committed delivery work. Any native client would be optional; direct unrestricted production SQL is not a reporting product interface.
+
+Additional optional capabilities are attachments, recurring documents, accounting approvals and automated bank feeds/matching. CSV execution and dedicated bookkeeping UI are deferred under their scope decisions above. Tax filing, payment processing, payroll, inventory operations, CRM, ERP-wide operations and industry-specific business workflows are out of scope for this accounting backend. Their absence must not be reclassified as a defect in current accounting calculations.

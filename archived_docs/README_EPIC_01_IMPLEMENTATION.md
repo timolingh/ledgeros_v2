@@ -1,13 +1,15 @@
+> Historical archive. Claims and examples reflect their original context. Run embedded commands from the repository root only in disposable test environments. See [archive index](INDEX.md).
+
 # LedgerOS Epic 1 Structured Copy-Paste Implementation
 
-This folder is a standalone minimal Django project plus a modular `apps/accounting` app for Epic 1: Foundational Accounting Core.
+This folder is a standalone minimal Django project plus a modular [apps/accounting](../apps/accounting) app for Epic 1: Foundational Accounting Core.
 
 It uses the stronger structure discussed after the first implementation: project config is separated from domain apps, accounting internals are split into models/services/selectors/API, and later epics can be added as sibling apps without polluting the ledger core.
 
 ## Scope implemented
 
 - PostgreSQL-first Django project
-- Split settings: `config/settings/base.py`, `local.py`, `test.py`, `production.py`
+- Split settings: [config/settings/base.py](../config/settings/base.py), `local.py`, `test.py`, `production.py`
 - Hidden default entity for MVP
 - Chart of accounts model and YAML import
 - Accounting periods with `open`, `closed`, and `locked` states
@@ -22,8 +24,8 @@ It uses the stronger structure discussed after the first implementation: project
 - Thin DRF endpoints for core Epic 1 resources, using Django/DRF default authentication
 - Docker Compose for local app + PostgreSQL runtime
 - Unit/integration tests for core accounting behavior
-- `docs/accounting-core-invariants.md` as the normative ledger rules document
-- `scripts/check.sh` as the repeatable Docker validation command
+- [docs/accounting-core-invariants.md](accounting-core-invariants.md) as the normative ledger rules document
+- [scripts/check.sh](../scripts/check.sh) as the repeatable Docker validation command
 
 ## Structure
 
@@ -216,11 +218,11 @@ DRF uses Django session/basic authentication and requires authenticated users by
 
 ## Ledger invariants
 
-Read `docs/accounting-core-invariants.md` before changing ledger behavior. It defines the service-layer, posting, reversal, period, balance, and audit rules that future epics must preserve.
+Read [docs/accounting-core-invariants.md](accounting-core-invariants.md) before changing ledger behavior. It defines the service-layer, posting, reversal, period, balance, and audit rules that future epics must preserve.
 
 ## Manual acceptance checks
 
-1. Import `config/sample_chart_of_accounts.yml`.
+1. Import [config/sample_chart_of_accounts.yml](../config/sample_chart_of_accounts.yml).
 2. Create an accounting period covering today.
 3. Create a draft journal entry debiting Cash and crediting Revenue for the same amount.
 4. Confirm the draft does not change balances.

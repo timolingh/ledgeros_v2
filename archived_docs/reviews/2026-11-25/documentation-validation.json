@@ -1,0 +1,44 @@
+{
+  "date": "2026-11-25",
+  "scope": "Documentation-only update",
+  "markdown_files_checked": 32,
+  "local_links_checked": 472,
+  "anchor_links_checked": 52,
+  "original_requirement_ids_mapped": 199,
+  "findings_in_prd_and_gap_table": 33,
+  "documentation_dispositions_completed": [
+    "G18",
+    "G19",
+    "G20",
+    "G25",
+    "G29",
+    "G32",
+    "G33"
+  ],
+  "open_dispositions": 9,
+  "application_tooling_diff_empty": true,
+  "git_diff_check": "passed",
+  "runtime_tests_rerun": false,
+  "runtime_evidence": "Prior review: 172 existing tests and 13 defect observations passed; not newly rerun",
+  "errors": [],
+  "rubric": {
+    "accuracy": {
+      "score": 8.5,
+      "reason": "Claims cross-checked against source and prior isolated evidence; open defects and unverified production/concurrency behavior explicitly retained."
+    },
+    "readability": {
+      "score": 8.5,
+      "reason": "Plain workflow prose, contents, route/record/output tables, concrete accounting examples and explicit availability labels."
+    },
+    "organizational_coherence": {
+      "score": 9,
+      "reason": "One active whole-product specification; archived review artifacts; gaps beside their functional areas; original IDs map to primary sections."
+    },
+    "usefulness_for_implementation": {
+      "score": 8.5,
+      "reason": "States, rules, payloads, failure/recovery paths and acceptance targets are specified; 17 code findings have public issues, 9 dispositions and some accounting policies remain pending."
+    }
+  },
+  "tracked_high_priority_issues": 17,
+  "public_issue_verification": "All 17 fetched from GitHub after publication: open, priority: high, requirement/evidence/acceptance present"
+}

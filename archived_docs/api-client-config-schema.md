@@ -1,3 +1,5 @@
+> Historical archive. Claims and examples reflect their original context. Run embedded commands from the repository root only in disposable test environments. See [archive index](INDEX.md).
+
 # API Client Config Schema
 
 This document defines the YAML-managed API client configuration used by Epic 5.

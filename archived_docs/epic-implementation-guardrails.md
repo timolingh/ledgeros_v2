@@ -1,3 +1,5 @@
+> Historical archive. Claims and examples reflect their original context. Run embedded commands from the repository root only in disposable test environments. See [archive index](INDEX.md).
+
 # Epic Implementation Guardrails
 
 This document defines required implementation discipline for LedgerOS epics.
@@ -6,9 +8,9 @@ The goal is to prevent partial, ambiguous, or superficially complete implementat
 
 Before implementing or reviewing an epic, read:
 
-- `CLAUDE.md`
-- `docs/accounting-core-invariants.md`
-- `docs/reporting-invariants.md`
+- [CLAUDE.md](../CLAUDE.md)
+- [docs/accounting-core-invariants.md](accounting-core-invariants.md)
+- [docs/reporting-invariants.md](reporting-invariants.md)
 - the relevant epic specification
 - the PRD sections that touch the epic
 
@@ -35,8 +37,8 @@ Use this format:
 
 | Requirement | Source | Status | Code location | Test / manual check |
 |---|---|---|---|---|
-| Example: bank transaction creates posted GL entry | Epic 3 | Implemented | `apps/accounting/services/banking.py` | `apps/accounting/tests/test_banking_services.py` |
-| Example: reconciliation rejects duplicate match | Epic 3 | Implemented | `apps/accounting/models/banking.py` | `apps/accounting/tests/test_banking_services.py` |
+| Example: bank transaction creates posted GL entry | Epic 3 | Implemented | [apps/accounting/services/banking.py](../apps/accounting/services/banking.py) | [apps/accounting/tests/test_banking_services.py](../apps/accounting/tests/test_banking_services.py) |
+| Example: reconciliation rejects duplicate match | Epic 3 | Implemented | [apps/accounting/models/banking.py](../apps/accounting/models/banking.py) | [apps/accounting/tests/test_banking_services.py](../apps/accounting/tests/test_banking_services.py) |
 | Example: banking API endpoints | PRD / Epic 3 | Deferred | N/A | Documented deferred |
 
 Status values must be one of:
@@ -291,8 +293,8 @@ Admin, API, and management commands should:
 
 Business rules belong in:
 
-- `apps/accounting/services/`
-- `apps/accounting/selectors/`
+- [apps/accounting/services/](../apps/accounting/services)
+- [apps/accounting/selectors/](../apps/accounting/selectors)
 - model validation only when it protects core invariants.
 
 Admin and API must not implement their own separate accounting logic.

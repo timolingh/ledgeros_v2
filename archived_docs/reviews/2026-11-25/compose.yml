@@ -1,0 +1,31 @@
+name: ledgeros-doc-review
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: docs_review
+      POSTGRES_USER: docs_review
+      POSTGRES_PASSWORD: disposable-review-only
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U docs_review -d docs_review]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  review:
+    build: ../../..
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.test
+      DJANGO_SECRET_KEY: disposable-review-only
+      POSTGRES_DB: docs_review
+      POSTGRES_USER: docs_review
+      POSTGRES_PASSWORD: disposable-review-only
+      POSTGRES_HOST: db
+    volumes:
+      - ../../..:/app:ro
+      - .:/review
+    depends_on:
+      db:
+        condition: service_healthy
+    command: python /review/run.py

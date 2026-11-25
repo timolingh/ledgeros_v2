@@ -1,3 +1,5 @@
+> Historical archive. Claims and examples reflect their original context. Run embedded commands from the repository root only in disposable test environments. See [archive index](../../INDEX.md).
+
 # LedgerOS Feature Roadmap
 
 This roadmap separates committed next work from future candidates. It is not a promise that every candidate will be built. Each future epic must still go through requirements, decisions, tests, and acceptance checks.
@@ -298,7 +300,7 @@ Potential scope:
 ### 4.12 Epic 9 decision record
 
 This is a documentation-backed scope lock, not a new product surface.
-See `docs/epic-09.md` for the full decision record.
+See [docs/epic-09.md](epic-09.md) for the full decision record.
 
 Confirmed decisions:
 

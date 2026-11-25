@@ -1,3 +1,5 @@
+> Historical archive. Claims and examples reflect their original context. Run embedded commands from the repository root only in disposable test environments. See [archive index](../../INDEX.md).
+
 # LedgerOS User Manual
 
 This manual is for technically competent users setting up and operating a minimum viable LedgerOS backend. It assumes Docker.
@@ -110,7 +112,7 @@ for account in Account.objects.order_by("account_code"):
 PY
 ```
 
-If required operating accounts are missing, add them through Django Admin or update `config/sample_chart_of_accounts.yml` and re-import in a fresh local database.
+If required operating accounts are missing, add them through Django Admin or update [config/sample_chart_of_accounts.yml](../../../config/sample_chart_of_accounts.yml) and re-import in a fresh local database.
 
 ### 3.4 Create a customer and vendor
 

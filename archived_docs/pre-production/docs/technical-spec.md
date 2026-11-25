@@ -1,3 +1,5 @@
+> Historical archive. Claims and examples reflect their original context. Run embedded commands from the repository root only in disposable test environments. See [archive index](../../INDEX.md).
+
 # LedgerOS Technical Specification
 
 This document explains the current LedgerOS backend architecture and captures the major design decisions behind it. It is both an implementation guide and a decision record.
@@ -136,7 +138,7 @@ Primary services/selectors:
 - `summarize_period`
 - `tax_summary`
 
-Reports are read-side outputs over posted accounting data. Reporting behavior must follow `docs/reporting-invariants.md`.
+Reports are read-side outputs over posted accounting data. Reporting behavior must follow [docs/reporting-invariants.md](../../reporting-invariants.md).
 
 ### API integration
 
@@ -464,12 +466,12 @@ Deferred or intentionally incomplete areas:
 
 Future work must respect:
 
-- `docs/accounting-core-invariants.md`
-- `docs/reporting-invariants.md`
-- `docs/api-auth-idempotency.md`
-- `docs/api-client-config-schema.md`
-- `docs/epic-implementation-guardrails.md`
-- `docs/ai-agent-guidance.md`
+- [docs/accounting-core-invariants.md](../../accounting-core-invariants.md)
+- [docs/reporting-invariants.md](../../reporting-invariants.md)
+- [docs/api-auth-idempotency.md](../../api-auth-idempotency.md)
+- [docs/api-client-config-schema.md](../../api-client-config-schema.md)
+- [docs/epic-implementation-guardrails.md](../../epic-implementation-guardrails.md)
+- [docs/ai-agent-guidance.md](ai-agent-guidance.md)
 
 
 ## Bill settlement visibility and card funding (PropertyLedger Issue 20)

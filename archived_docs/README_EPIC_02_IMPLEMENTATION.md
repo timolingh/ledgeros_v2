@@ -1,3 +1,5 @@
+> Historical archive. Claims and examples reflect their original context. Run embedded commands from the repository root only in disposable test environments. See [archive index](INDEX.md).
+
 # LedgerOS Epic 2 AR/AP Implementation
 
 This document describes the Accounts Receivable and Accounts Payable implementation for LedgerOS, building on the foundational accounting core from Epic 1.

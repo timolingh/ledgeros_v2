@@ -1,3 +1,5 @@
+> Historical archive. Claims and examples reflect their original context. Run embedded commands from the repository root only in disposable test environments. See [archive index](INDEX.md).
+
 # Epic 4 — Reporting, Periods, and Tax Support
 
 ## Purpose
@@ -85,4 +87,4 @@ Users need auditable financial statements and period controls to close the books
 
 ## Approval
 - Status: **Implemented**
-- See `README_EPIC_04_IMPLEMENTATION.md` for traceability, deferred items, and manual acceptance checks.
+- See [README_EPIC_04_IMPLEMENTATION.md](README_EPIC_04_IMPLEMENTATION.md) for traceability, deferred items, and manual acceptance checks.

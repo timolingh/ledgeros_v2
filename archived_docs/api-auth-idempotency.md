@@ -1,3 +1,5 @@
+> Historical archive. Claims and examples reflect their original context. Run embedded commands from the repository root only in disposable test environments. See [archive index](INDEX.md).
+
 # API Auth and Idempotency
 
 This document collects the MVP assumptions that matter most for secure API writes.

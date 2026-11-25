@@ -1,0 +1,16 @@
+{
+  "review_date": "2026-11-25",
+  "system_check": "passed",
+  "migration_drift": "none",
+  "existing_tests_passed": 172,
+  "observation_checks_passed": 13,
+  "existing_deprecation_warnings": 6,
+  "local_links_checked": 272,
+  "archive_source_hashes_checked": 25,
+  "application_tooling_diff_empty": true,
+  "production_data_changed": false,
+  "live_accounting_services_contacted": false,
+  "dispositions": "pending",
+  "final_prd": "pending",
+  "rubric": "pending final PRD"
+}

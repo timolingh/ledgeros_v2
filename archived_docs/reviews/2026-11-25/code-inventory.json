@@ -1,0 +1,1023 @@
+[
+  {
+    "file": "apps/__init__.py",
+    "symbols": []
+  },
+  {
+    "file": "apps/accounting/__init__.py",
+    "symbols": []
+  },
+  {
+    "file": "apps/accounting/admin.py",
+    "symbols": [
+      "AccountAdmin",
+      "BankAccountAdmin",
+      "BankTransactionAdmin",
+      "BankStatementLineAdmin",
+      "BankReconciliationAdmin",
+      "BankReconciliationMatchAdmin",
+      "ReportViewAdmin",
+      "TaxCodeAdmin",
+      "SyncEventRecordAdmin",
+      "JournalLineInlineFormSet",
+      "JournalLineInline",
+      "JournalEntryAdmin",
+      "AccountingPeriodAdmin",
+      "AuditLogAdmin",
+      "posted_balance",
+      "save_model",
+      "current_balance",
+      "save_model",
+      "has_add_permission",
+      "has_change_permission",
+      "has_delete_permission",
+      "has_add_permission",
+      "has_change_permission",
+      "has_delete_permission",
+      "has_add_permission",
+      "has_change_permission",
+      "has_delete_permission",
+      "has_add_permission",
+      "has_change_permission",
+      "has_delete_permission",
+      "save_model",
+      "save_model",
+      "has_add_permission",
+      "has_change_permission",
+      "has_delete_permission",
+      "clean",
+      "get_readonly_fields",
+      "has_add_permission",
+      "has_change_permission",
+      "has_delete_permission",
+      "has_view_permission",
+      "get_readonly_fields",
+      "has_delete_permission",
+      "save_model",
+      "save_related",
+      "post_selected_entries",
+      "reverse_selected_entries",
+      "get_readonly_fields",
+      "has_delete_permission",
+      "save_model",
+      "mark_open",
+      "mark_closed",
+      "mark_locked",
+      "has_add_permission",
+      "has_change_permission",
+      "has_delete_permission"
+    ]
+  },
+  {
+    "file": "apps/accounting/api/__init__.py",
+    "symbols": []
+  },
+  {
+    "file": "apps/accounting/api/authentication.py",
+    "symbols": [
+      "ApiClientAuthContext",
+      "ApiClientPrincipal",
+      "_audit_auth_failure",
+      "_canonicalize_body",
+      "_build_signature_payload",
+      "_validate_timestamp",
+      "ApiClientAuthentication",
+      "is_authenticated",
+      "authenticate"
+    ]
+  },
+  {
+    "file": "apps/accounting/api/ingestion_serializers.py",
+    "symbols": [
+      "ApiLineInputSerializer",
+      "_ApiDocumentBaseSerializer",
+      "ApiInvoiceCreateSerializer",
+      "ApiBillCreateSerializer",
+      "ApiPaymentCreateSerializer",
+      "ApiCreditCreateSerializer",
+      "ApiBankTransactionCreateSerializer",
+      "ApiCustomerUpsertSerializer",
+      "ApiVendorUpsertSerializer",
+      "ApiSyncEventSerializer",
+      "_resolve_lines",
+      "_validate_total",
+      "validate",
+      "validate",
+      "validate",
+      "validate",
+      "validate"
+    ]
+  },
+  {
+    "file": "apps/accounting/api/serializers.py",
+    "symbols": [
+      "EntitySerializer",
+      "AccountSerializer",
+      "AccountingPeriodSerializer",
+      "ReportViewSerializer",
+      "TaxCodeSerializer",
+      "BankAccountSerializer",
+      "BankReconciliationSerializer",
+      "BankTransactionSerializer",
+      "JournalLineSerializer",
+      "JournalLineInputSerializer",
+      "JournalEntrySerializer",
+      "JournalEntryWriteSerializer",
+      "PostJournalEntrySerializer",
+      "ReverseJournalEntrySerializer",
+      "AuditLogSerializer",
+      "Meta",
+      "Meta",
+      "get_posted_balance",
+      "create",
+      "update",
+      "Meta",
+      "update",
+      "Meta",
+      "create",
+      "update",
+      "Meta",
+      "create",
+      "update",
+      "Meta",
+      "get_current_balance",
+      "Meta",
+      "get_book_balance",
+      "Meta",
+      "to_line_input",
+      "Meta",
+      "get_total_debits",
+      "get_total_credits",
+      "validate",
+      "_line_inputs",
+      "create",
+      "update",
+      "save",
+      "save",
+      "Meta"
+    ]
+  },
+  {
+    "file": "apps/accounting/api/urls.py",
+    "symbols": []
+  },
+  {
+    "file": "apps/accounting/api/views.py",
+    "symbols": [
+      "raise_drf_validation",
+      "request_has_field",
+      "parse_query_date",
+      "_get_idempotency_key",
+      "ApiSubmissionView",
+      "ApiScopedReadOnlyMixin",
+      "HealthCheckView",
+      "CustomerUpsertView",
+      "CustomerProvisionView",
+      "VendorUpsertView",
+      "BankDepositView",
+      "BankWithdrawalView",
+      "DefaultEntityScopedMixin",
+      "UnsafeMethodLimitedMixin",
+      "BankAccountViewSet",
+      "BankReconciliationViewSet",
+      "EntityViewSet",
+      "AccountViewSet",
+      "AccountingPeriodViewSet",
+      "JournalEntryViewSet",
+      "AuditLogViewSet",
+      "ReportViewSet",
+      "TaxCodeViewSet",
+      "InvoiceSubmissionView",
+      "BillSubmissionView",
+      "PaymentSubmissionView",
+      "SyncEventSubmissionView",
+      "CreditSubmissionView",
+      "RefundSubmissionView",
+      "_authorize_client",
+      "post",
+      "_authorize_client",
+      "initial",
+      "get",
+      "get_entity",
+      "destroy",
+      "get_queryset",
+      "get_queryset",
+      "get_queryset",
+      "perform_create",
+      "perform_update",
+      "get_queryset",
+      "create",
+      "update",
+      "change_status",
+      "summary",
+      "get_queryset",
+      "get_serializer_class",
+      "create",
+      "update",
+      "post",
+      "reverse",
+      "get_queryset",
+      "perform_create",
+      "perform_update",
+      "run",
+      "drilldown",
+      "balance_sheet",
+      "profit_and_loss",
+      "tax_summary",
+      "get_queryset",
+      "perform_create",
+      "perform_update",
+      "get",
+      "post"
+    ]
+  },
+  {
+    "file": "apps/accounting/apps.py",
+    "symbols": [
+      "AccountingConfig",
+      "ready"
+    ]
+  },
+  {
+    "file": "apps/accounting/management/__init__.py",
+    "symbols": []
+  },
+  {
+    "file": "apps/accounting/management/commands/__init__.py",
+    "symbols": []
+  },
+  {
+    "file": "apps/accounting/management/commands/import_coa.py",
+    "symbols": [
+      "Command",
+      "add_arguments",
+      "handle"
+    ]
+  },
+  {
+    "file": "apps/accounting/migrations/0001_initial.py",
+    "symbols": [
+      "Migration"
+    ]
+  },
+  {
+    "file": "apps/accounting/migrations/0002_journalentry_soft_closed_permission.py",
+    "symbols": [
+      "Migration"
+    ]
+  },
+  {
+    "file": "apps/accounting/migrations/0003_closed_period_status.py",
+    "symbols": [
+      "soft_closed_to_closed",
+      "closed_to_soft_closed",
+      "Migration"
+    ]
+  },
+  {
+    "file": "apps/accounting/migrations/0004_bill_customer_invoice_invoiceline_payment_and_more.py",
+    "symbols": [
+      "Migration"
+    ]
+  },
+  {
+    "file": "apps/accounting/migrations/0005_bankaccount_bankreconciliation_bankstatementline_and_more.py",
+    "symbols": [
+      "Migration"
+    ]
+  },
+  {
+    "file": "apps/accounting/migrations/0006_alter_payment_account.py",
+    "symbols": [
+      "Migration"
+    ]
+  },
+  {
+    "file": "apps/accounting/migrations/0007_reportview_taxcode_payment_credit_adjustment.py",
+    "symbols": [
+      "Migration"
+    ]
+  },
+  {
+    "file": "apps/accounting/migrations/0008_api_request_record_external_source_client_id.py",
+    "symbols": [
+      "Migration"
+    ]
+  },
+  {
+    "file": "apps/accounting/migrations/0009_sync_event_record.py",
+    "symbols": [
+      "Migration"
+    ]
+  },
+  {
+    "file": "apps/accounting/migrations/0010_alter_payment_account_help_text.py",
+    "symbols": [
+      "Migration"
+    ]
+  },
+  {
+    "file": "apps/accounting/migrations/0011_paymentapplication_journal_entry.py",
+    "symbols": [
+      "Migration"
+    ]
+  },
+  {
+    "file": "apps/accounting/migrations/0012_bill_supplier_invoice_number.py",
+    "symbols": [
+      "Migration"
+    ]
+  },
+  {
+    "file": "apps/accounting/migrations/__init__.py",
+    "symbols": []
+  },
+  {
+    "file": "apps/accounting/models/__init__.py",
+    "symbols": []
+  },
+  {
+    "file": "apps/accounting/models/accounts.py",
+    "symbols": [
+      "Entity",
+      "Account",
+      "Meta",
+      "__str__",
+      "get_default",
+      "AccountType",
+      "NormalBalance",
+      "Meta",
+      "__str__",
+      "expected_normal_balance",
+      "clean",
+      "posted_balance"
+    ]
+  },
+  {
+    "file": "apps/accounting/models/ar_ap.py",
+    "symbols": [
+      "Customer",
+      "Vendor",
+      "Invoice",
+      "InvoiceLine",
+      "Bill",
+      "BillLine",
+      "Payment",
+      "PaymentApplication",
+      "CreditMemo",
+      "Status",
+      "Meta",
+      "__str__",
+      "clean",
+      "Status",
+      "Meta",
+      "__str__",
+      "clean",
+      "Status",
+      "Meta",
+      "__str__",
+      "calculated_total",
+      "outstanding_balance",
+      "clean",
+      "assert_mutable",
+      "Meta",
+      "__str__",
+      "clean",
+      "Status",
+      "Meta",
+      "__str__",
+      "calculated_total",
+      "outstanding_balance",
+      "clean",
+      "assert_mutable",
+      "Meta",
+      "__str__",
+      "clean",
+      "SourceType",
+      "Meta",
+      "__str__",
+      "clean",
+      "Meta",
+      "__str__",
+      "clean",
+      "Type",
+      "Meta",
+      "__str__",
+      "clean"
+    ]
+  },
+  {
+    "file": "apps/accounting/models/audit.py",
+    "symbols": [
+      "AuditLog",
+      "Meta",
+      "save",
+      "delete"
+    ]
+  },
+  {
+    "file": "apps/accounting/models/banking.py",
+    "symbols": [
+      "BankAccount",
+      "BankTransaction",
+      "BankStatementLine",
+      "BankReconciliation",
+      "BankReconciliationMatch",
+      "Status",
+      "Meta",
+      "__str__",
+      "clean",
+      "current_balance",
+      "Type",
+      "Meta",
+      "__str__",
+      "signed_amount",
+      "clean",
+      "Meta",
+      "__str__",
+      "clean",
+      "Status",
+      "Meta",
+      "__str__",
+      "clean",
+      "Meta",
+      "__str__",
+      "clean"
+    ]
+  },
+  {
+    "file": "apps/accounting/models/integration.py",
+    "symbols": [
+      "ApiRequestRecord",
+      "SyncEventRecord",
+      "Meta",
+      "__str__",
+      "Status",
+      "Meta",
+      "__str__"
+    ]
+  },
+  {
+    "file": "apps/accounting/models/journals.py",
+    "symbols": [
+      "JournalEntry",
+      "JournalLine",
+      "Status",
+      "Meta",
+      "__str__",
+      "ledger_affecting_statuses",
+      "total_debits",
+      "total_credits",
+      "assert_balanced",
+      "assert_mutable",
+      "clean",
+      "delete",
+      "Side",
+      "Meta",
+      "clean",
+      "__str__"
+    ]
+  },
+  {
+    "file": "apps/accounting/models/periods.py",
+    "symbols": [
+      "AccountingPeriod",
+      "Status",
+      "Meta",
+      "__str__",
+      "contains",
+      "find_for_date",
+      "assert_posting_allowed",
+      "mark_closed",
+      "mark_locked",
+      "reopen"
+    ]
+  },
+  {
+    "file": "apps/accounting/models/reporting.py",
+    "symbols": [
+      "ReportView",
+      "TaxCode",
+      "ReportType",
+      "Basis",
+      "Meta",
+      "__str__",
+      "clean",
+      "Jurisdiction",
+      "Meta",
+      "__str__",
+      "clean"
+    ]
+  },
+  {
+    "file": "apps/accounting/selectors/__init__.py",
+    "symbols": []
+  },
+  {
+    "file": "apps/accounting/selectors/balances.py",
+    "symbols": [
+      "money_amount",
+      "normal_balance_amount",
+      "posted_line_totals",
+      "account_balance",
+      "trial_balance"
+    ]
+  },
+  {
+    "file": "apps/accounting/selectors/banking.py",
+    "symbols": [
+      "money_amount",
+      "bank_account_balance"
+    ]
+  },
+  {
+    "file": "apps/accounting/selectors/bill_status.py",
+    "symbols": [
+      "bill_payment_statuses"
+    ]
+  },
+  {
+    "file": "apps/accounting/selectors/reporting.py",
+    "symbols": [
+      "posted_line_totals_as_of",
+      "account_balance_as_of",
+      "trial_balance_as_of"
+    ]
+  },
+  {
+    "file": "apps/accounting/services/__init__.py",
+    "symbols": []
+  },
+  {
+    "file": "apps/accounting/services/api_ingestion.py",
+    "symbols": [
+      "ApiClientConfig",
+      "_ensure_mapping",
+      "load_api_client_configs",
+      "get_api_client_config",
+      "canonicalize_payload",
+      "hash_payload",
+      "json_safe_payload",
+      "_next_document_number",
+      "generate_invoice_number",
+      "generate_bill_number",
+      "_find_customer",
+      "_build_customer_payload",
+      "_find_vendor",
+      "_build_vendor_payload",
+      "_find_bank_account",
+      "_find_active_account_by_code",
+      "_build_bank_transaction_payload",
+      "_find_invoice_by_reference",
+      "_find_bill_by_reference",
+      "_build_invoice_payload",
+      "_build_bill_payload",
+      "_build_payment_payload",
+      "_build_credit_payload",
+      "_build_sync_event_payload",
+      "_resolve_sync_event_journal_lines",
+      "submit_customer_event",
+      "provision_customer_event",
+      "submit_vendor_event",
+      "_submit_api_request",
+      "submit_invoice_event",
+      "submit_bill_event",
+      "submit_payment_event",
+      "submit_sync_event",
+      "submit_bank_transaction_event",
+      "submit_bank_deposit_event",
+      "submit_bank_withdrawal_event",
+      "submit_credit_event",
+      "create_response",
+      "verify",
+      "create_response",
+      "create_response",
+      "create_response",
+      "create_response",
+      "create_response",
+      "create_response",
+      "create_response",
+      "create_response"
+    ]
+  },
+  {
+    "file": "apps/accounting/services/ar_ap.py",
+    "symbols": [
+      "post_invoice",
+      "post_bill",
+      "apply_payment_to_invoice",
+      "apply_payment_to_bill",
+      "issue_customer_credit",
+      "issue_vendor_credit"
+    ]
+  },
+  {
+    "file": "apps/accounting/services/audit.py",
+    "symbols": [
+      "audit_success"
+    ]
+  },
+  {
+    "file": "apps/accounting/services/banking.py",
+    "symbols": [
+      "money",
+      "save_bank_account",
+      "record_bank_transaction",
+      "create_bank_statement_line",
+      "create_bank_reconciliation",
+      "reconciliation_cleared_balance",
+      "match_bank_statement_line",
+      "complete_bank_reconciliation"
+    ]
+  },
+  {
+    "file": "apps/accounting/services/chart_import.py",
+    "symbols": [
+      "COAImportResult",
+      "load_chart_of_accounts_yaml",
+      "validate_chart_of_accounts_payload",
+      "import_chart_of_accounts"
+    ]
+  },
+  {
+    "file": "apps/accounting/services/entities.py",
+    "symbols": [
+      "get_default_entity"
+    ]
+  },
+  {
+    "file": "apps/accounting/services/periods.py",
+    "symbols": [
+      "create_accounting_period",
+      "change_period_status"
+    ]
+  },
+  {
+    "file": "apps/accounting/services/posting.py",
+    "symbols": [
+      "JournalLineInput",
+      "resolve_period_for_posting",
+      "validate_line_inputs",
+      "assert_line_inputs_balanced",
+      "create_draft_journal_entry",
+      "update_draft_journal_entry",
+      "post_journal_entry",
+      "create_and_post_journal_entry"
+    ]
+  },
+  {
+    "file": "apps/accounting/services/reporting.py",
+    "symbols": [
+      "money",
+      "_account_payload",
+      "_bucket_accounts",
+      "_sum_rows",
+      "_infer_period_status_label",
+      "_period_payload_for_date",
+      "_journal_line_detail_payload",
+      "_cash_basis_detail_rows",
+      "_journal_line_detail_rows",
+      "_cash_basis_pl_from_payments",
+      "_accrual_pl",
+      "generate_profit_and_loss",
+      "generate_balance_sheet",
+      "generate_report_drilldown",
+      "summarize_period",
+      "tax_summary",
+      "save_report_view",
+      "save_tax_code",
+      "run_report_view"
+    ]
+  },
+  {
+    "file": "apps/accounting/services/reversal.py",
+    "symbols": [
+      "reverse_journal_entry"
+    ]
+  },
+  {
+    "file": "apps/accounting/services/transitions.py",
+    "symbols": []
+  },
+  {
+    "file": "apps/accounting/services/writes.py",
+    "symbols": [
+      "save_account",
+      "get_or_create_undeposited_funds_account",
+      "get_or_create_cash_account",
+      "_assert_period_dates_are_valid",
+      "save_accounting_period"
+    ]
+  },
+  {
+    "file": "apps/accounting/signals.py",
+    "symbols": [
+      "audit_failed_login"
+    ]
+  },
+  {
+    "file": "apps/accounting/tests/__init__.py",
+    "symbols": []
+  },
+  {
+    "file": "apps/accounting/tests/test_api.py",
+    "symbols": [
+      "api_client",
+      "accounting_ready",
+      "create_draft_via_api",
+      "test_health_check_endpoint_is_available",
+      "test_health_check_endpoint_returns_unhealthy_on_database_error",
+      "test_create_and_post_journal_entry_via_api",
+      "test_one_line_journal_entry_via_api_is_rejected",
+      "test_closed_period_rejects_posting_via_api",
+      "test_journal_entry_patch_updates_draft_only",
+      "test_journal_entry_status_field_is_rejected_on_create",
+      "test_journal_entry_status_field_is_rejected_on_patch",
+      "test_posted_journal_entry_patch_is_rejected",
+      "test_journal_entry_put_and_delete_are_disallowed",
+      "test_audit_log_api_is_read_only",
+      "test_period_status_field_is_rejected_on_patch_and_action_changes_status",
+      "test_account_and_period_patch_merge_existing_required_fields",
+      "raise_operational_error"
+    ]
+  },
+  {
+    "file": "apps/accounting/tests/test_api_ingestion.py",
+    "symbols": [
+      "api_client",
+      "api_ingestion_ready",
+      "_signed_headers",
+      "test_invoice_submission_is_idempotent",
+      "test_customer_submission_is_idempotent",
+      "test_vendor_submission_is_idempotent",
+      "test_vendor_upsert_updates_existing_vendor_by_code",
+      "test_customer_upsert_updates_existing_customer_by_code",
+      "test_same_external_invoice_number_is_allowed_for_different_clients",
+      "test_payment_submission_posts_and_reduces_balance",
+      "test_bank_account_listing_exposes_current_balance",
+      "test_bank_deposit_submission_posts_bank_transaction",
+      "test_bank_withdrawal_submission_posts_bank_transaction",
+      "test_bank_reconciliation_listing_exposes_status",
+      "test_sync_event_submission_is_idempotent",
+      "test_sync_event_submission_posts_balanced_journal_entry",
+      "test_credit_and_refund_submissions_create_credit_memos",
+      "test_client_scope_is_enforced",
+      "settlement_bill",
+      "test_bill_status_read_includes_external_payment_and_credit",
+      "test_bill_read_requires_scope_and_hides_other_client_bills",
+      "test_card_bill_payment_posts_and_retries_without_duplicate",
+      "test_existing_card_event_links_once_without_reposting",
+      "test_link_existing_event_rejects_mismatches_without_posting",
+      "test_card_payment_closed_period_rolls_back",
+      "test_bill_balance_needs_review_after_linked_payment_reversal",
+      "test_strict_customer_provisioning_creates_and_replays_without_journals",
+      "test_strict_customer_provisioning_rejects_conflicts",
+      "test_strict_customer_provisioning_requires_customer_write_permission",
+      "test_strict_customer_provisioning_requires_ar_account",
+      "post"
+    ]
+  },
+  {
+    "file": "apps/accounting/tests/test_ar_ap_models.py",
+    "symbols": [
+      "entity",
+      "ar_account",
+      "ap_account",
+      "revenue_account",
+      "expense_account",
+      "cash_account",
+      "customer",
+      "vendor",
+      "TestCustomer",
+      "TestVendor",
+      "TestInvoice",
+      "TestInvoiceLine",
+      "TestBill",
+      "TestPayment",
+      "TestPaymentApplication",
+      "TestCreditMemo",
+      "test_create_customer",
+      "test_customer_code_unique_per_entity",
+      "test_customer_clean_validates_ar_account_entity",
+      "test_customer_clean_rejects_inactive_ar_account",
+      "test_customer_inactive_status",
+      "test_create_vendor",
+      "test_vendor_code_unique_per_entity",
+      "test_vendor_clean_validates_ap_account_entity",
+      "test_vendor_clean_rejects_inactive_ap_account",
+      "test_create_invoice",
+      "test_invoice_number_unique_per_entity",
+      "test_invoice_external_invoice_number_unique_per_entity",
+      "test_invoice_clean_validates_customer_entity",
+      "test_invoice_assert_mutable_draft",
+      "test_invoice_assert_mutable_posted",
+      "test_invoice_outstanding_balance_no_payments",
+      "test_invoice_outstanding_balance_with_partial_payment",
+      "test_create_invoice_line",
+      "test_invoice_line_positive_amount_enforced",
+      "test_invoice_line_clean_validates_account_entity",
+      "test_invoice_line_clean_rejects_inactive_account",
+      "test_create_bill",
+      "test_bill_number_unique_per_entity",
+      "test_bill_assert_mutable_draft",
+      "test_bill_assert_mutable_posted",
+      "test_bill_outstanding_balance_no_payments",
+      "test_create_invoice_payment",
+      "test_create_bill_payment",
+      "test_payment_clean_validates_account_entity",
+      "test_payment_clean_rejects_inactive_account",
+      "test_create_payment_application",
+      "test_payment_application_clean_requires_invoice_or_bill",
+      "test_payment_application_clean_rejects_both_invoice_and_bill",
+      "test_payment_application_clean_rejects_amount_exceeding_payment",
+      "test_create_customer_credit",
+      "test_create_vendor_credit",
+      "test_credit_memo_clean_requires_customer_or_vendor",
+      "test_credit_memo_clean_rejects_both_customer_and_vendor"
+    ]
+  },
+  {
+    "file": "apps/accounting/tests/test_ar_ap_services.py",
+    "symbols": [
+      "entity",
+      "period",
+      "ar_account",
+      "ap_account",
+      "revenue_account",
+      "expense_account",
+      "cash_account",
+      "customer",
+      "vendor",
+      "TestInvoicePosting",
+      "TestBillPosting",
+      "TestPaymentApplication",
+      "TestCreditMemos",
+      "TestARAPBalances",
+      "test_post_invoice_creates_journal_entry",
+      "test_post_invoice_debits_ar_credits_revenue",
+      "test_post_invoice_updates_ar_balance",
+      "test_post_invoice_rejects_non_draft",
+      "test_post_invoice_rejects_no_lines",
+      "test_post_invoice_rejects_no_ar_account",
+      "test_post_bill_creates_journal_entry",
+      "test_post_bill_debits_expense_credits_ap",
+      "test_post_bill_updates_ap_balance",
+      "test_apply_payment_to_invoice",
+      "test_apply_payment_to_invoice_full_payment",
+      "test_apply_payment_to_bill",
+      "test_apply_payment_rejects_wrong_source_type",
+      "test_issue_customer_credit",
+      "test_issue_vendor_credit",
+      "test_customer_credit_fully_pays_invoice",
+      "test_ar_balance_with_invoice_and_payment"
+    ]
+  },
+  {
+    "file": "apps/accounting/tests/test_auth_audit.py",
+    "symbols": [
+      "test_failed_django_login_is_audited"
+    ]
+  },
+  {
+    "file": "apps/accounting/tests/test_balances_selector.py",
+    "symbols": [
+      "accounting_ready",
+      "balances_by_code",
+      "test_trial_balance_uses_posted_ledger_activity"
+    ]
+  },
+  {
+    "file": "apps/accounting/tests/test_banking_models.py",
+    "symbols": [
+      "entity",
+      "bank_ledger_account",
+      "TestBankAccount",
+      "test_create_multiple_bank_accounts_per_entity",
+      "test_bank_account_clean_rejects_other_entity_ledger_account",
+      "test_bank_account_clean_rejects_non_cash_ledger_account"
+    ]
+  },
+  {
+    "file": "apps/accounting/tests/test_banking_services.py",
+    "symbols": [
+      "entity",
+      "period",
+      "cash_account",
+      "undeposited_funds_account",
+      "revenue_account",
+      "expense_account",
+      "bank_account",
+      "second_bank_account",
+      "TestBankTransactions",
+      "TestBankReconciliation",
+      "test_record_deposit_posts_to_bank_account",
+      "test_record_deposit_can_clear_undeposited_funds",
+      "test_record_withdrawal_posts_to_second_bank_account_independently",
+      "test_reconciliation_completes_when_matches_and_balance_align",
+      "test_reconciliation_rejects_duplicate_matching",
+      "test_reconciliation_rejects_deposit_with_negative_statement_amount",
+      "test_reconciliation_rejects_withdrawal_with_positive_statement_amount",
+      "test_reconciliation_rejects_mismatched_transaction_amount",
+      "test_reconciliation_rejects_statement_line_outside_period",
+      "test_reconciliation_rejects_transaction_outside_period",
+      "test_reconciliation_rejects_unmatched_statement_lines"
+    ]
+  },
+  {
+    "file": "apps/accounting/tests/test_posting_service.py",
+    "symbols": [
+      "entity",
+      "coa",
+      "create_staff_user",
+      "test_draft_does_not_affect_balances",
+      "test_unbalanced_draft_cannot_be_created",
+      "test_unbalanced_draft_update_is_rejected",
+      "test_draft_entries_may_be_edited",
+      "test_posted_entries_cannot_be_edited",
+      "test_unsaved_journal_entry_full_clean_does_not_query_lines",
+      "test_direct_status_change_draft_to_posted_is_allowed_for_admin_transition",
+      "test_direct_status_change_draft_to_reversed_is_rejected",
+      "test_journal_entry_transition_matrix",
+      "test_accounting_period_transition_matrix",
+      "test_reversed_entries_cannot_be_edited",
+      "test_valid_chart_of_accounts_import_succeeds",
+      "test_invalid_normal_balance_in_chart_of_accounts_fails",
+      "test_post_balanced_entry_changes_balances",
+      "test_closed_period_rejects_posting",
+      "test_create_and_post_journal_entry_rejects_closed_period",
+      "test_locked_period_rejects_posting",
+      "test_inactive_account_rejects_journal_entry_creation",
+      "test_failed_validations_do_not_create_audit_logs",
+      "test_successful_actions_create_audit_logs",
+      "test_admin_inline_formset_rejects_unbalanced_journal_entry",
+      "test_journal_entry_admin_save_related_uses_shared_update_service",
+      "test_journal_entry_admin_save_related_skips_posted_entries",
+      "test_journal_entry_admin_reverse_action_skips_non_reversible_entries",
+      "test_journal_entry_admin_exposes_status_history_fields",
+      "test_journal_entry_admin_actions_reject_closed_period_entries",
+      "test_accounting_period_admin_actions_change_status",
+      "test_accounting_period_admin_exposes_status_history_fields",
+      "test_account_admin_shows_posted_balance",
+      "test_entity_is_not_registered_in_admin",
+      "test_journal_entry_admin_status_is_readonly_and_action_posts_entry",
+      "test_journal_entry_admin_change_view_does_not_post_from_status_field",
+      "test_journal_entry_admin_add_view_always_creates_draft",
+      "test_journal_entry_admin_posted_entries_are_readonly",
+      "test_accounting_period_admin_status_is_readonly_and_actions_change_status",
+      "test_accounting_period_admin_change_view_does_not_change_status_from_status_field",
+      "test_admin_forms_hide_entity_and_assign_default_entity",
+      "test_reportview_and_taxcode_admin_save_new_object_in_place"
+    ]
+  },
+  {
+    "file": "apps/accounting/tests/test_reporting_api.py",
+    "symbols": [
+      "api_client",
+      "reporting_ready",
+      "reporting_activity",
+      "test_standard_report_endpoints",
+      "test_saved_report_view_can_be_retrieved_rerun_and_drilled_down",
+      "test_period_and_tax_report_endpoints"
+    ]
+  },
+  {
+    "file": "apps/accounting/tests/test_reporting_service.py",
+    "symbols": [
+      "reporting_ready",
+      "reporting_activity",
+      "test_balance_sheet_balances_with_current_earnings",
+      "test_profit_and_loss_supports_cash_and_accrual_basis",
+      "test_revenue_debit_reduces_accrual_p_and_l_revenue",
+      "test_period_summary_uses_only_period_activity",
+      "test_report_drilldown_exposes_journal_entries_and_payment_applications",
+      "test_saved_report_view_persists_and_runs",
+      "test_period_summary_reflects_closed_status",
+      "test_tax_summary_includes_liability_accounts_and_balances"
+    ]
+  },
+  {
+    "file": "apps/accounting/tests/test_reversal_service.py",
+    "symbols": [
+      "accounting_ready",
+      "test_reversal_offsets_posted_balances",
+      "test_cannot_reverse_a_reversal"
+    ]
+  },
+  {
+    "file": "apps/accounting/tests/test_supplier_invoice_number.py",
+    "symbols": [
+      "bill_payload",
+      "submit",
+      "test_supplier_reference_posts_reads_and_replays_without_new_journal",
+      "test_supplier_reference_is_optional",
+      "test_supplier_reference_length_rejected_before_posting"
+    ]
+  },
+  {
+    "file": "apps/accounting/transition_rules.py",
+    "symbols": [
+      "validate_journal_entry_status_transition",
+      "validate_accounting_period_status_transition"
+    ]
+  }
+]
