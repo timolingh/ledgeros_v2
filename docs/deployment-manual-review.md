@@ -1,6 +1,6 @@
 # LedgerOS Deployment Manual Rubric and Assessment
 
-Reviewed 30 November 2026 against base revision `d16d431` plus this working tree. This is the author's assessment of the [deployment manual](deployment-manual.md) and [packaged workflow](../deploy/ubuntu/README.md) for Docker Engine on Ubuntu Server, with internal HTTPS at `forteresources.com`. The revised score is **95/100**, up from the previous 91/100. It measures the documented, tested deployment workflow, not acceptance of a particular live Ubuntu server.
+Reviewed 30 November 2026 against base revision `d16d431` plus this working tree. This is the author's assessment of the [deployment manual](deployment-manual.md) and [packaged workflow](../deploy/ubuntu/README.md) for Docker Engine on Ubuntu Server, with internal HTTPS at `ledgeros.forteresources.com`. The revised score is **95/100**, up from the previous 91/100. It measures the documented, tested deployment workflow, not acceptance of a particular live Ubuntu server.
 
 ## Rubric
 
@@ -49,6 +49,8 @@ The package adds a Compose wrapper to prevent caller environment overrides, stri
 - Added a root-run systemd backup service/timer with locking, UTC scheduling, missed-run catch-up, failure visibility and maintenance pause instructions. Encryption/off-host transfer remains a separately monitored stage.
 - Preserved failure-safe backups, read-only recovery fingerprints, isolated restore, image retention and financial reconciliation. Added guidance for migrating existing macOS books through logical backup/restore rather than copying Docker VM files or reloading opening balances.
 
+The hostname revision uses `[appname].forteresources.com`, specifically `ledgeros.forteresources.com`, throughout Nginx, Django allowed hosts/CSRF origins, the Compose healthcheck, certificate validation and client commands. The manual supplies a maintenance procedure for existing installations, since setup preserves installed files. Certificate tests reject the bare domain and another application subdomain. The rubric and **95/100** score are unchanged.
+
 ## Final rating rationale
 
 **Technical accuracy 4/5.** The actual production image built, ran as UID 10001, applied migrations and collected static files. Nginx served verified-name HTTPS health/login/CSS requests, and a real PostgreSQL restore matched the source fingerprint. Actual Ubuntu boot, filtering, renewal and off-host recovery acceptance remain pending; 5 would overstate target-platform verification.
@@ -74,10 +76,10 @@ Unit/regression checks ran in the repository's development `web` container. A se
 | Check | Result and scope |
 |---|---|
 | Contents, local links and table structure | Passed, including the explicit PRD integration fragment |
-| Installer and script safety | 15 focused tests passed: first setup, rerun preservation, invalid networks, conflicts/symlinks, unit preservation, env override prevention, permissions, real test-certificate checks including encrypted/mismatched keys, backup dump/archive/checksum failures, firewall repeatability |
+| Installer and script safety | All 17 deployment tests passed in the complete suite: first setup, rerun preservation, invalid networks, conflicts/symlinks, unit preservation, env override prevention, permissions, real test-certificate checks including encrypted/mismatched keys and rejection of bare-domain/other-app certificates, backup dump/archive/checksum failures, firewall repeatability |
 | YAML and architecture assertions | Passed: private DB network, no app/database publication, loopback default, and healthy-web dependency |
 | systemd templates | Installer tests rendered/parsed four units and proved existing custom units are preserved; actual Ubuntu unit verification/startup remains pending |
-| Deployment settings | Loaded the proposed module; verified exact host/origin, secure cookies, HTTPS redirect and static root; confirmed short-key rejection |
+| Deployment settings | Loaded the proposed module; verified exact host/origin, secure cookies, HTTPS redirect and static root; confirmed short-key rejection. The hostname smoke check verified `ledgeros.forteresources.com` host/origin and secure cookies, and Django rejected the old bare-domain Host with HTTP 400 |
 | Linux preflight | Installed standard-library validator passed config/TLS fixture checks and rejected unsafe permissions, invalid binds, encrypted keys and mismatched certificate/key; CA trust still needs client acceptance |
 | Firewall script | Stub execution checked original-destination/direction/CIDR arguments, one insertion across two runs, and failure when the Docker user chain is absent |
 | Backup dump failure | Injected failure returned nonzero, printed no completion message and produced no completed `.dump` artifact |
@@ -85,11 +87,11 @@ Unit/regression checks ran in the repository's development `web` container. A se
 | Backup success | Fixture run produced the expected completed dump, checksum file and completion message |
 | Application healthcheck | Local HTTP fixture verified exact path, Host and scheme headers; accepted `ok` and rejected a non-ok response |
 | Production build and initialization | Built Gunicorn image; verified nonroot UID and absent `/app/.env`; applied PostgreSQL migrations and collected 154 static files |
-| Real HTTPS | Nginx test certificate trusted explicitly by the QA client; exact hostname verification succeeded for DB health, Admin login and CSS without disabling TLS verification |
+| Real HTTPS | Original packaging smoke passed; a fresh `ledgeros-hostname-qa` stack also served health, Admin login and CSS with HTTP 200 at `ledgeros.forteresources.com`, with its test certificate explicitly trusted and hostname verification enabled. Nginx rejected the old bare-domain Host |
 | Real dump and restoration | Custom-format archive restored into fresh separate PostgreSQL volume with exit-on-error; all Accounting table fingerprints and account balances matched, including the nonempty posted journal fixture |
-| Regression checks | Django system check and migration drift check passed; **200 tests passed** in the final complete Docker run, including all 15 deployment safety cases; six existing Django deprecation warnings remain |
+| Regression checks | Django system check and migration drift check passed; **202 tests passed** in the hostname revision's complete Docker run, including all 17 deployment safety cases; six existing Django deprecation warnings remain |
 
-The test host uses Docker Desktop to run Linux containers; it is not a booted Ubuntu server. Safety tests stub external Docker/firewall commands where mutation is inappropriate, while OpenSSL certificate tests use actual temporary certificates. The real integration stack exercised PostgreSQL dump/restore and the recovery script against a nonempty database. A checksum adapter on the macOS QA host provided the same SHA-256 digest for that archive; native GNU checksum behavior is covered in Linux tests. The test CA/private Docker hostname alias does not prove organizational/public trust or site DNS. No unit was enabled on the host and no real iptables rule was changed. Actual Ubuntu unit verification/boot, timer behavior, network denial across restarts, certificate renewal and encrypted off-host restoration remain required.
+The test host uses Docker Desktop to run Linux containers; it is not a booted Ubuntu server. Safety tests stub external Docker/firewall commands where mutation is inappropriate, while OpenSSL certificate tests use actual temporary certificates. The original integration stack exercised PostgreSQL dump/restore and the recovery script against a nonempty database; this recovery evidence predates the hostname revision. A checksum adapter on the macOS QA host provided the same SHA-256 digest for that archive; native GNU checksum behavior is covered in Linux tests. The new hostname smoke used a fresh disposable database/static volume and the existing production application image with current deployment templates; it published no host ports and changed no site DNS. The test CA/private Docker hostname alias does not prove organizational/public trust or site DNS. No unit was enabled on the host and no real iptables rule was changed. Actual Ubuntu unit verification/boot, timer behavior, network denial across restarts, certificate renewal and encrypted off-host restoration remain required.
 
 ## Evidence sources
 

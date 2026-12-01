@@ -5,8 +5,8 @@ from config.settings.production import *  # noqa: F403
 if len(os.environ.get("DJANGO_SECRET_KEY", "")) < 64:
     raise ImproperlyConfigured("Provide a production Django secret key.")
 DEBUG = False
-ALLOWED_HOSTS = ["forteresources.com"]
-CSRF_TRUSTED_ORIGINS = ["https://forteresources.com"]
+ALLOWED_HOSTS = ["ledgeros.forteresources.com"]
+CSRF_TRUSTED_ORIGINS = ["https://ledgeros.forteresources.com"]
 SECURE_SSL_REDIRECT = True
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SESSION_COOKIE_SECURE = True

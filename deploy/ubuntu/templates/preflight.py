@@ -54,8 +54,8 @@ def check(ops, config_only=False):
         raise ValueError("TLS private key must be mode 600.")
     run(["openssl", "x509", "-in", str(cert), "-noout", "-checkend", "604800"], "Certificate expiry check")
     names = run(["openssl", "x509", "-in", str(cert), "-noout", "-ext", "subjectAltName"], "Certificate SAN check")
-    if "forteresources.com" not in re.findall(r"DNS:([^,\s]+)", names):
-        raise ValueError("Certificate must contain exact SAN forteresources.com.")
+    if "ledgeros.forteresources.com" not in re.findall(r"DNS:([^,\s]+)", names):
+        raise ValueError("Certificate must contain exact SAN ledgeros.forteresources.com.")
     cert_public = run(["openssl", "x509", "-in", str(cert), "-pubkey", "-noout"], "Certificate public key check")
     key_public = run(["openssl", "pkey", "-in", str(key), "-passin", "pass:", "-pubout"], "Private key check")
     if cert_public.strip() != key_public.strip():

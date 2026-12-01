@@ -3,7 +3,9 @@
 Docker Engine on Ubuntu Server with internal HTTPS access  
 Packaged deployment edition 30 November 2026
 
-Deploy LedgerOS on an Ubuntu Linux server, with users accessing **`https://forteresources.com/admin/`** from approved internal networks. Internal DNS resolves `forteresources.com` to the server. An Nginx container terminates HTTPS and forwards requests to Gunicorn; PostgreSQL stores the books in a persistent Docker volume. Only HTTPS is published to clients. Start with loopback-only access, complete the network controls, then explicitly enable internal client access on the server's private IPv4 address.
+Deploy LedgerOS on an Ubuntu Linux server, with users accessing **`https://ledgeros.forteresources.com/admin/`** from approved internal networks. Internal DNS resolves `ledgeros.forteresources.com` to the server. An Nginx container terminates HTTPS and forwards requests to Gunicorn; PostgreSQL stores the books in a persistent Docker volume. Only HTTPS is published to clients. Start with loopback-only access, complete the network controls, then explicitly enable internal client access on the server's private IPv4 address.
+
+Application hostnames follow `[appname].forteresources.com`; this package serves the exact name `ledgeros.forteresources.com`. Other application subdomains are separate deployments with their own routing and configuration.
 
 This manual is for the person administering Ubuntu, Docker, networking, certificates, and recovery. The reference platform is Ubuntu Server 24.04 LTS with rootful Docker Engine, the Compose plugin, and Docker's iptables firewall backend. Commands run on the Ubuntu host unless a container is specified. This runbook uses the repository deployment package; setup installs its configuration and scripts, and the target server still requires acceptance. The repository's default Dockerfile and Compose file remain development configurations.
 
@@ -40,7 +42,7 @@ Follow this sequence: record site inputs; prepare Ubuntu and DNS; obtain the cer
 
 | Item | Required decision or value |
 |---|---|
-| Client URL | `https://forteresources.com`; application entry `/admin/` |
+| Client URL | `https://ledgeros.forteresources.com`; application entry `/admin/` |
 | Hosting | One maintained Ubuntu Server host running Docker Engine and Linux containers |
 | Books | One accounting deployment and one agreed currency |
 | Network | Approved internal client subnets; no public application exposure |
@@ -52,11 +54,11 @@ Follow this sequence: record site inputs; prepare Ubuntu and DNS; obtain the cer
 
 Before execution, record the named sudo administrators, deployment root, Ubuntu release/architecture, private IP, approved client/management subnets, firewall backend, internal resolver, DNS provider, certificate authority and renewal method, image digests, release ID, approved Gunicorn version, backup destination and encryption tool, RPO/RTO, and primary/backup operator. Values are site inputs, not facts inferred by this manual. Domain ownership, DNS changes, firewall changes and certificate issuance must be handled by their authorized administrators.
 
-Assume the organization controls `forteresources.com` and can arrange internal DNS and certificate issuance. Confirm that with the domain owner before making changes. The domain's existing public website, DNS records and email services must be considered in the internal DNS design. No change to public web hosting is required for this internal installation.
+Assume the organization controls `forteresources.com` and can arrange internal DNS and certificate issuance for `ledgeros.forteresources.com`. Confirm that with the domain owner before making changes. Preserve the parent domain's existing public website, DNS records, email services and other application subdomains when designing internal DNS. No change to public web hosting is required for this internal installation.
 
 ```mermaid
 flowchart LR
-    C[Approved internal clients] -->|HTTPS 443 forteresources.com| N[Nginx container]
+    C[Approved internal clients] -->|HTTPS 443 ledgeros.forteresources.com| N[Nginx container]
     N -->|HTTP on private container network| W[Gunicorn and Django]
     W -->|Private database network| D[PostgreSQL 16]
     D --> V[Persistent database volume]
@@ -131,7 +133,7 @@ The registry starts with no configured integrations. Provision distinct clients 
 ### Resolve the required name internally
 
 1. Reserve the server's private address. In examples, `192.168.50.20` is illustrative; replace it everywhere with the assigned address.
-2. Configure the internal resolver to answer the exact name `forteresources.com` with that address. Have the DNS administrator choose a split-DNS/host-override implementation that preserves other required domain records. An authoritative internal zone containing only one A record can unintentionally hide public MX, TXT, and subdomain records.
+2. Configure the internal resolver to answer the exact name `ledgeros.forteresources.com` with that address. Have the DNS administrator choose a split-DNS/host-override implementation that preserves other required domain records. An authoritative internal zone containing only one A record can unintentionally hide public MX, TXT, and subdomain records.
 3. Ensure approved clients use that resolver. Check browser secure-DNS settings, VPN DNS policies and resolver caches if browser results differ from Terminal.
 4. Define IPv6 deliberately. This reference publishes IPv4 only. Do not return a conflicting internal/public AAAA answer that sends clients elsewhere; preserve unrelated DNS records as required.
 5. Keep the public application address/routing unchanged unless the domain owner separately authorizes a change. Do not point public DNS at the server as a method of granting access.
@@ -139,11 +141,11 @@ The registry starts with no configured integrations. Provision distinct clients 
 From a second approved client, run:
 
 ```bash
-dig +short A forteresources.com
-dig +short AAAA forteresources.com
+dig +short A ledgeros.forteresources.com
+dig +short AAAA ledgeros.forteresources.com
 ```
 
-Verify the A answer is the assigned private address and the AAAA behavior agrees with the design. A temporary hosts-file entry can diagnose DNS, but it is not the managed DNS solution for the user population. `www.forteresources.com` is not included in this design; neither its name nor its certificate is implied.
+Verify the A answer is the assigned private address and the AAAA behavior agrees with the design. A temporary hosts-file entry can diagnose DNS, but it is not the managed DNS solution for the user population. The bare domain `forteresources.com` and other application subdomains are not LedgerOS aliases.
 
 ### Enforce the internal network boundary
 
@@ -167,7 +169,7 @@ Install the packaged firewall boot service before LAN enablement. After Docker a
 
 ## Obtain and maintain a trusted certificate
 
-The certificate must include the exact DNS name **`forteresources.com`** in its Subject Alternative Name and have a matching private key and valid chain. Browsers must trust its issuing CA. Access by raw IP will not satisfy this hostname requirement.
+The certificate must include the exact DNS name **`ledgeros.forteresources.com`** in its Subject Alternative Name and have a matching private key and valid chain. Browsers must trust its issuing CA. Access by raw IP will not satisfy this hostname requirement.
 
 Choose one of these paths:
 
@@ -224,8 +226,8 @@ dc ps
 `dc ps` must show healthy db and web and a running edge. Inspect logs for startup failures. Confirm effective settings without printing secret values:
 
 ```bash
-dc run --rm web python manage.py shell -c 'from django.conf import settings as s; assert not s.DEBUG; assert s.ALLOWED_HOSTS == ["forteresources.com"]; assert s.SESSION_COOKIE_SECURE and s.CSRF_COOKIE_SECURE; assert s.SECURE_SSL_REDIRECT; assert s.STATIC_ROOT == "/staticfiles"; print("Deployment settings verified")'
-curl --fail --show-error --resolve forteresources.com:443:127.0.0.1 https://forteresources.com/api/v1/health/
+dc run --rm web python manage.py shell -c 'from django.conf import settings as s; assert not s.DEBUG; assert s.ALLOWED_HOSTS == ["ledgeros.forteresources.com"]; assert s.SESSION_COOKIE_SECURE and s.CSRF_COOKIE_SECURE; assert s.SECURE_SSL_REDIRECT; assert s.STATIC_ROOT == "/staticfiles"; print("Deployment settings verified")'
+curl --fail --show-error --resolve ledgeros.forteresources.com:443:127.0.0.1 https://ledgeros.forteresources.com/api/v1/health/
 ```
 
 Expected result: the settings verification message and a health response with status `ok`, using normal CA validation. Supply the approved CA bundle where organizational trust is not installed in the command-line client. The Nginx configuration test checks certificate/key compatibility; browser and integration trust remain separate acceptance checks.
@@ -250,12 +252,12 @@ The configured mapping can be inspected with `dc port edge 443`. It must report 
 Run the following from a second approved internal client with normal DNS and normal certificate verification:
 
 ```bash
-curl --fail --show-error https://forteresources.com/api/v1/health/
-curl --head https://forteresources.com/admin/login/
-curl --head https://forteresources.com/static/admin/css/base.css
+curl --fail --show-error https://ledgeros.forteresources.com/api/v1/health/
+curl --head https://ledgeros.forteresources.com/admin/login/
+curl --head https://ledgeros.forteresources.com/static/admin/css/base.css
 ```
 
-Expect health `{"status":"ok"}`, a valid login response, and HTTP 200 for static CSS. An organizational CA may require installing its root in the CLI trust store or supplying the approved CA bundle with `--cacert`; do not accept `curl -k` as evidence. Where DNS diagnosis is needed, use `curl --resolve forteresources.com:443:192.168.50.20 https://forteresources.com/api/v1/health/` with the actual IP; this preserves hostname and certificate checks while bypassing DNS.
+Expect health `{"status":"ok"}`, a valid login response, and HTTP 200 for static CSS. An organizational CA may require installing its root in the CLI trust store or supplying the approved CA bundle with `--cacert`; do not accept `curl -k` as evidence. Where DNS diagnosis is needed, use `curl --resolve ledgeros.forteresources.com:443:192.168.50.20 https://ledgeros.forteresources.com/api/v1/health/` with the actual IP; this preserves hostname and certificate checks while bypassing DNS.
 
 | Acceptance check | Required evidence |
 |---|---|
@@ -401,6 +403,29 @@ Before claiming success, have the accountant/operator also compare recent source
 Do not restore over the only live database copy, reinitialize Docker's data root, or remove a volume as an exploratory recovery step. If moving existing books from the previous macOS deployment, use the same verified PostgreSQL 16 logical backup/restore and reconciliation process; do not perform a second opening-balance load or copy Docker Desktop's VM files onto Ubuntu.
 
 ## Upgrade and roll back
+
+### Update an existing installation's hostname
+
+Setup preserves installed configuration. Pulling this revision and rerunning setup will not change an installation that previously used `forteresources.com`.
+
+1. Arrange internal DNS and a trusted certificate with the exact SAN `ledgeros.forteresources.com`, including its renewal configuration. Retain the existing protected configuration/recovery set and schedule a maintenance window; pause integrations, user access and the backup timer, then run `dc stop edge web`. Keep the database running.
+2. Review the four matching templates under `release/deploy/ubuntu/templates/` against installed `ops/nginx.conf`, `ops/server_settings.py`, `ops/compose.server.yml` and `ops/preflight.py`. Change hostname references in those installed files to `ledgeros.forteresources.com`, including Nginx's server/Host checks, Django's allowed host and CSRF origin, the web healthcheck Host, and preflight's required certificate SAN. Preserve site edits and rendered paths. Install the new certificate/key in `ops/tls` with the documented permissions. Keep runtime.env, secrets and database volumes intact.
+3. Validate and recreate the services using the existing `dc` helper:
+
+   ```bash
+   python3 /srv/ledgeros/ops/preflight.py
+   dc run --rm web python manage.py check
+   dc up -d --no-build --pull never --force-recreate --wait web
+   dc run --rm --no-deps edge nginx -t
+   dc up -d --no-build --pull never --force-recreate edge
+   dc ps
+   ```
+
+4. Require healthy db/web and a running edge. Repeat the effective-settings, trusted HTTPS, Admin/static and allowed/denied-network checks above using the new name. Update integration base URLs, bookmarks and monitoring endpoints to `https://ledgeros.forteresources.com`; expect users to log in again. The old name is no longer served as an application alias. Resume integrations and the backup timer after validation, and capture the updated configuration in the protected recovery set.
+
+This hostname change needs no database migration or application image rebuild. Container recreation applies the changed healthcheck and reloads Django/Nginx configuration.
+
+### Upgrade application releases
 
 1. Test the new source revision, dependencies, images, migrations, HTTPS/static behavior and relevant integrations in isolation. Review application defects and run the repository's container test suite.
 2. Retain the old application image and config. Build/tag the new immutable application image and record `pip freeze` from it, for example `dc run --rm --no-deps web pip freeze`. Do not publish its environment values.

@@ -4,7 +4,7 @@ The [product requirements document](docs/PRD.md) describes current functionality
 
 The [user manual](docs/user-manual.md) explains bookkeeping workflows, accounting controls, and period-end work. Its [rubric review](docs/user-manual-review.md) records the drafting assessment and verification limits.
 
-The [Ubuntu deployment package](deploy/ubuntu/README.md) installs Docker configuration, scripts and service templates under `/srv/ledgeros`, generates secrets and preserves existing configuration. Follow the [deployment manual](docs/deployment-manual.md) for internal HTTPS access at `forteresources.com`, DNS, certificates, systemd, firewall controls, backups and recovery. Its [rubric assessment](docs/deployment-manual-review.md) records the review and verification limits.
+The [Ubuntu deployment package](deploy/ubuntu/README.md) installs Docker configuration, scripts and service templates under `/srv/ledgeros`, generates secrets and preserves existing configuration. Follow the [deployment manual](docs/deployment-manual.md) for internal HTTPS access at `ledgeros.forteresources.com`, DNS, certificates, systemd, firewall controls, backups and recovery. Its [rubric assessment](docs/deployment-manual-review.md) records the review and verification limits.
 
 [Archived documentation](archived_docs/INDEX.md) · [Agent instructions](CLAUDE.md)
 

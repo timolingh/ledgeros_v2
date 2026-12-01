@@ -134,7 +134,7 @@ def test_preflight_rejects_unsafe_permissions_and_invalid_bind(installed):
 def test_preflight_checks_real_certificate_name_key_and_expiry(installed, tmp_path):
     ops = installed / "ops"
     cert, key = ops / "tls/fullchain.pem", ops / "tls/privkey.pem"
-    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", str(key), "-out", str(cert), "-days", "30", "-subj", "/CN=forteresources.com", "-addext", "subjectAltName=DNS:forteresources.com"], check=True, capture_output=True)
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", str(key), "-out", str(cert), "-days", "30", "-subj", "/CN=ledgeros.forteresources.com", "-addext", "subjectAltName=DNS:ledgeros.forteresources.com"], check=True, capture_output=True)
     key.chmod(0o600)
     stub = tmp_path / "docker"
     executable(stub, 'if [ "$1" = info ]; then printf "linux\\n"; fi\n')
@@ -148,6 +148,17 @@ def test_preflight_checks_real_certificate_name_key_and_expiry(installed, tmp_pa
     subprocess.run(["openssl", "genrsa", "-out", str(key), "2048"], check=True, capture_output=True)
     run = subprocess.run([sys.executable, str(ops / "preflight.py")], env=env, capture_output=True, text=True)
     assert run.returncode != 0 and "do not match" in run.stderr
+
+
+@pytest.mark.parametrize("hostname", ["forteresources.com", "otherapp.forteresources.com"])
+def test_preflight_rejects_certificate_for_another_host(installed, hostname):
+    ops = installed / "ops"
+    cert, key = ops / "tls/fullchain.pem", ops / "tls/privkey.pem"
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", str(key), "-out", str(cert), "-days", "30", "-subj", f"/CN={hostname}", "-addext", f"subjectAltName=DNS:{hostname}"], check=True, capture_output=True)
+    key.chmod(0o600)
+    run = subprocess.run([sys.executable, str(ops / "preflight.py")], capture_output=True, text=True)
+    assert run.returncode != 0
+    assert "Certificate must contain exact SAN ledgeros.forteresources.com." in run.stderr
 
 
 @pytest.mark.parametrize("failure", ["dump", "archive", "checksum", "none"])

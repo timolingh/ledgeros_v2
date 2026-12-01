@@ -9,7 +9,9 @@ sudo python3 /srv/ledgeros/release/deploy/ubuntu/setup.py \
 
 Replace both network values. Setup generates independent secrets and installs configuration/scripts into `/srv/ledgeros/ops`, plus TLS and backup directories. It preserves existing files on repeat runs, rejects conflicting site inputs and unsafe symlink destinations, and never starts Docker, changes firewall rules, runs migrations or enables services.
 
-The administrator installs Docker Engine and supplies internal DNS, a trusted certificate for `forteresources.com`, network restrictions and an encrypted off-host backup destination. Follow the [deployment manual](../../docs/deployment-manual.md) for the complete sequence.
+The administrator installs Docker Engine and supplies internal DNS, a trusted certificate for `ledgeros.forteresources.com`, network restrictions and an encrypted off-host backup destination. Follow the [deployment manual](../../docs/deployment-manual.md) for the complete sequence.
+
+Client hostnames follow `[appname].forteresources.com`; LedgerOS uses `https://ledgeros.forteresources.com/admin/`. An existing installation using the bare domain needs the manual's [hostname update procedure](../../docs/deployment-manual.md#update-an-existing-installations-hostname), because setup preserves installed files.
 
 | Repository location | Installed purpose |
 |---|---|

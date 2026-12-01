@@ -40,7 +40,7 @@ services:
         - -c
         - >-
           import json,urllib.request;
-          r=urllib.request.Request('http://127.0.0.1:8000/api/v1/health/',headers={'Host':'forteresources.com','X-Forwarded-Proto':'https'});
+          r=urllib.request.Request('http://127.0.0.1:8000/api/v1/health/',headers={'Host':'ledgeros.forteresources.com','X-Forwarded-Proto':'https'});
           assert json.load(urllib.request.urlopen(r,timeout=3))['status']=='ok'
       interval: 10s
       timeout: 5s
