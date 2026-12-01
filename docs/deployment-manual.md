@@ -1,11 +1,11 @@
 # LedgerOS Ubuntu Server Deployment Manual
 
 Docker Engine on Ubuntu Server with internal HTTPS access  
-Revised draft edition 30 November 2026
+Packaged deployment edition 30 November 2026
 
 Deploy LedgerOS on an Ubuntu Linux server, with users accessing **`https://forteresources.com/admin/`** from approved internal networks. Internal DNS resolves `forteresources.com` to the server. An Nginx container terminates HTTPS and forwards requests to Gunicorn; PostgreSQL stores the books in a persistent Docker volume. Only HTTPS is published to clients. Start with loopback-only access, complete the network controls, then explicitly enable internal client access on the server's private IPv4 address.
 
-This manual is for the person administering Ubuntu, Docker, networking, certificates, and recovery. The reference platform is Ubuntu Server 24.04 LTS with rootful Docker Engine, the Compose plugin, and Docker's iptables firewall backend. Commands run on the Ubuntu host unless a container is specified. This is a proposed deployment runbook; the reference files must be created and accepted on the target server. The repository's default Dockerfile and Compose file remain development configurations.
+This manual is for the person administering Ubuntu, Docker, networking, certificates, and recovery. The reference platform is Ubuntu Server 24.04 LTS with rootful Docker Engine, the Compose plugin, and Docker's iptables firewall backend. Commands run on the Ubuntu host unless a container is specified. This runbook uses the repository deployment package; setup installs its configuration and scripts, and the target server still requires acceptance. The repository's default Dockerfile and Compose file remain development configurations.
 
 Application accounting limitations remain those in the [product specification](PRD.md). Bookkeeping operations are described in the [user manual](user-manual.md). Deployment does not correct application authorization, accounting, reporting, or retry defects.
 
@@ -13,9 +13,9 @@ Application accounting limitations remain those in the [product specification](P
 
 1. [Deployment decisions and responsibilities](#deployment-decisions-and-responsibilities)
 2. [Prepare Ubuntu Server](#prepare-ubuntu-server)
-3. [Configure internal DNS and network access](#configure-internal-dns-and-network-access)
-4. [Obtain and maintain a trusted certificate](#obtain-and-maintain-a-trusted-certificate)
-5. [Prepare the deployment files](#prepare-the-deployment-files)
+3. [Prepare the deployment files](#prepare-the-deployment-files)
+4. [Configure internal DNS and network access](#configure-internal-dns-and-network-access)
+5. [Obtain and maintain a trusted certificate](#obtain-and-maintain-a-trusted-certificate)
 6. [Build and initialize](#build-and-initialize)
 7. [Validate before releasing access](#validate-before-releasing-access)
 8. [Operate and monitor](#operate-and-monitor)
@@ -62,20 +62,69 @@ flowchart LR
     D --> V[Persistent database volume]
 ```
 
-The HTTP hop inside Docker is deliberate; client access remains HTTPS. The application and database have no published host ports. Restrict other local applications and users: Docker administration and access to its VM/storage provide privileged access to the books.
+The HTTP hop inside Docker is deliberate; client access remains HTTPS. The application and database have no published host ports. Restrict other local applications and users: Docker administration and access to its data root provide privileged access to the books.
 
 ## Prepare Ubuntu Server
 
 1. Install Ubuntu Server 24.04 LTS on a supported amd64 or arm64 server, with reliable power, monitored storage and a console recovery path. For a VM, include hypervisor restart and storage availability in the plan. Confirm the selected release/architecture against [Docker's Ubuntu installation instructions](https://docs.docker.com/engine/install/ubuntu/).
 2. Create named administrative accounts with sudo and SSH keys. Test a second session and console recovery before restricting SSH or enabling a default-deny host firewall. Permit SSH only from approved management networks. Keep application user accounts separate from host administrators. Review [Ubuntu's security guidance](https://ubuntu.com/server/docs/how-to/security/).
 3. Assign a stable private IPv4 address, internal DNS resolvers and synchronized time. Check `ip -br address`, `ip route`, `timedatectl status`, `uname -m` and `/etc/os-release`. Record actual interfaces; examples use `192.168.50.20` and client subnet `192.168.50.0/24` and must be adapted.
-4. Install Docker Engine from Docker's signed apt repository using the official procedure, including `docker-ce`, `docker-ce-cli`, `containerd.io`, `docker-buildx-plugin` and `docker-compose-plugin`. Do not install Docker Desktop or mix Ubuntu's `docker.io` package with the Docker CE instructions. Install host tools required here: `git`, `curl`, `ca-certificates`, `openssl`, `dnsutils`, `iptables`, `util-linux` and GNU core utilities.
+4. Install Docker Engine from Docker's signed apt repository using the official procedure, including `docker-ce`, `docker-ce-cli`, `containerd.io`, `docker-buildx-plugin` and `docker-compose-plugin`. Do not install Docker Desktop or mix Ubuntu's `docker.io` package with the Docker CE instructions. Install host tools required here: `python3`, `git`, `curl`, `ca-certificates`, `openssl`, `dnsutils`, `iptables`, `util-linux` and GNU core utilities.
 5. Enable boot startup with `sudo systemctl enable --now docker.service containerd.service`. Verify `sudo docker version`, `sudo docker compose version` and `sudo systemctl is-active docker`. Record versions and rootful daemon context. Docker-group membership is effectively root access; this runbook uses a controlled sudo/root shell rather than granting broad group membership. See [Docker Linux post-installation guidance](https://docs.docker.com/engine/install/linux-postinstall/).
 6. Allocate and measure capacity. A small installation might start with 4 CPUs and 8 GB RAM, with sufficient disk for data, images, growth and backup staging. These are planning values, not a tested workload guarantee. Measure report times, memory and concurrent use before acceptance. Disable host sleep/suspend under the organization's server policy.
 
 Use `sudo -i` for the root-owned deployment operations below. Keep that session limited to administration. System services start without a desktop login. Encrypted root/data disks may still require console or managed remote unlock at boot; document and rehearse that dependency rather than disabling encryption. Record the restart behavior after power loss and prove it meets RTO.
 
 Monitor the filesystems holding `/srv/ledgeros`, Docker's actual data root from `docker info --format '{{.DockerRootDir}}'`, and backup staging. Named volumes are local persistent data, not backups. Preserve the Docker data root and accounting volumes during troubleshooting. Do not disable AppArmor globally to solve a bind-mount error.
+
+## Prepare the deployment files
+
+The repository now includes [deploy/ubuntu](../deploy/ubuntu/README.md). Setup creates the layout and installs the files; do not assemble them from documentation snippets.
+
+```text
+/srv/ledgeros/
+    release/       Git checkout including deploy/ubuntu/
+    ops/           Installed configuration, scripts, TLS and systemd templates
+    backups/       Protected local staging before encrypted off-host transfer
+```
+
+As root, create the parent and clone the approved checkout. Substitute the actual Git URL and approved revision for the placeholders below; do not run them literally.
+
+```bash
+install -d -o root -g root -m 0750 /srv/ledgeros
+git clone YOUR_REPOSITORY_URL /srv/ledgeros/release
+git -C /srv/ledgeros/release checkout YOUR_APPROVED_REVISION
+python3 /srv/ledgeros/release/deploy/ubuntu/setup.py \
+  --lan-ip 192.168.50.20 --client-cidr 192.168.50.0/24
+```
+
+Replace the example site IP/CIDR. Expected result: installed-file messages and Setup complete. Setup generates independent random Django, database and reserved integration secrets in mode-600 runtime.env, creates private directories, and installs the Dockerfile/ignore file, Compose/proxy/settings, empty integration registry, wrapper, validation/backup/firewall/recovery scripts and unit templates. It does not install Docker, obtain certificates, run migrations, change firewall rules or start services.
+
+Rerunning setup preserves existing configuration, secrets, certificates and backups, rejects conflicting site inputs and unsafe symlink destinations, and only creates missing files. Do not delete runtime.env to repair an error: new environment credentials would not rotate an initialized database role. During upgrades, compare repository templates with installed files and apply reviewed changes explicitly; rerunning setup does not silently update customized configuration.
+
+`--root` supports another absolute path without spaces/metacharacters when the checkout is at ROOT/release; rendered paths and units follow it. Use the standard path here unless needed. Setup requires root on Linux. Site ownership, DNS, trusted certificate, network ACL and off-host encrypted backup destination remain administrator inputs.
+
+### Configuration and command convention
+
+Use a root-only editor for ops/runtime.env, which is unquoted key/value data, never sourced shell code. The [example](../deploy/ubuntu/runtime.env.example) documents keys without real secrets. Generated secrets contain at least 64 hexadecimal characters. The installer keeps private directories mode 700, environment/private key mode 600, and mounted settings/registry/recovery code mode 644 for UID 10001. Preserve root ownership; do not broaden the entire directory when troubleshooting a mount.
+
+Initial defaults are Python 3.12 slim, PostgreSQL 16, Nginx stable Alpine and the package's exact Gunicorn version. Review and record tested image digests before production acceptance. Application dependencies remain ranged; retain the actual image and pip inventory instead of assuming rebuilds reproduce releases. Choose a new immutable LEDGEROS_APP_IMAGE tag for upgrades. Do not assume an Apple-silicon image runs natively on an amd64 server. CLI image/version options apply only to first installation; existing runtime values are preserved.
+
+```bash
+dc() { /srv/ledgeros/ops/compose.sh "$@"; }
+```
+
+The wrapper selects the installed file/project ledgeros-server and clears conflicting caller exports for runtime.env keys. Restore isolation requires explicit --project. Do not merge with development Compose, change production project names, use make reset, or remove production volumes. Environment files are visible to Docker administrators; they are not a secret vault.
+
+### Runtime controls
+
+Nginx handles TLS/static files and replaces Host/scheme headers; Gunicorn runs Django as UID 10001. Settings enforce DEBUG false, exact host/origin, secure cookies and HTTPS redirect. Short HSTS applies to this exact host; subdomain/preload policy needs domain-owner approval. The database network is private and only edge publishes a host port. The positive COPY list and Dockerfile-specific ignore file exclude runtime credentials and backups from the build context/layers.
+
+The initial Nginx request-body limit is 2 MB and Gunicorn worker timeout is 60 seconds. Review measured integration/report workloads before changing either. A timeout requires investigation of the original accounting outcome, not a new operation key or automatic proxy retry.
+
+The minimal PostgreSQL initialization user is a database superuser used for app connections/migrations. Record that privilege in security review; separated runtime/migration roles require explicit provisioning/testing. Updating the environment password does not rotate an initialized role. The repository's UTC date semantics remain unchanged.
+
+The registry starts with no configured integrations. Provision distinct clients with minimum scopes/events per the [PRD](PRD.md#integration), reference independent secrets from runtime.env, omit api_key_env, and recreate web after environment changes. The generated reserved integration secret does not enable a client by itself. Do not enable proxy retries of accounting writes to mask uncertain outcomes.
 
 ## Configure internal DNS and network access
 
@@ -112,23 +161,9 @@ Docker-published bridge ports can bypass UFW's normal host-input rules. A UFW ru
 
 Start with `HTTPS_BIND_IP=127.0.0.1`; only the server can reach it. Later set the assigned private address, for example `192.168.50.20`, rather than `0.0.0.0`. Binding to a private interface reduces exposure but does not replace source restrictions. Test from an approved client, a denied guest/VPN segment and outside the organization. Retain loopback-only mode until restrictions are ready.
 
-For the specified Docker **iptables backend**, create `ops/firewall.sh` after preparing the directory below. The example allows one approved client CIDR. Replace both values; for multiple CIDRs have the network administrator supply a reviewed equivalent policy rather than repeatedly adding mutually conflicting deny rules.
+The installed `ops/firewall.sh` reads `LEDGEROS_LAN_IP` and one `LEDGEROS_CLIENT_CIDR` from runtime.env as data. It inserts an idempotent DOCKER-USER DROP rule for other sources, matching conntrack original destination/private IP, original direction and port 443. It does not flush unrelated rules. For multiple approved CIDRs, native Docker nftables, direct routing or host networking, obtain a reviewed equivalent policy before enabling access. Ubuntu's iptables-nft frontend differs from Docker's native nftables backend. See [Docker with iptables](https://docs.docker.com/engine/network/firewall-iptables/).
 
-```bash
-#!/bin/bash
-set -euo pipefail
-LEDGEROS_LAN_IP=192.168.50.20
-LEDGEROS_CLIENT_CIDR=192.168.50.0/24
-/usr/sbin/iptables -w -nL DOCKER-USER > /dev/null
-rule=(-p tcp -m conntrack --ctdir ORIGINAL --ctorigdst "$LEDGEROS_LAN_IP" --ctorigdstport 443 ! -s "$LEDGEROS_CLIENT_CIDR" -j DROP)
-if ! /usr/sbin/iptables -w -C DOCKER-USER "${rule[@]}" 2>/dev/null; then
-  /usr/sbin/iptables -w -I DOCKER-USER 1 "${rule[@]}"
-fi
-```
-
-Docker has already translated destination addresses when `DOCKER-USER` is evaluated; conntrack matches the original host address/port. Original direction avoids filtering response traffic with the client's rule. The script is repeatable and does not flush unrelated rules. Inspect existing earlier rules and verify actual packet behavior; it is designed for Docker's default bridge/NAT model, not direct routing or host networking. Ubuntu's `iptables-nft` frontend is distinct from Docker's native nftables firewall backend. If the latter is selected, this script is not applicable: retain loopback and design/test the equivalent nftables policy. See [Docker with iptables](https://docs.docker.com/engine/network/firewall-iptables/).
-
-Install the firewall boot service described under operations before LAN enablement. After every Docker restart, confirm the rule is present and denial still works. Do not disable Docker's firewall management or flush iptables to make connectivity work. The rule supplements the mandatory upstream ACL, which also covers any interval while Docker recreates its chains.
+Install the packaged firewall boot service before LAN enablement. After Docker and host restarts, confirm the rule and actual denial behavior. Do not disable Docker firewall management to make access work. The mandatory upstream ACL remains protective while Docker recreates chains.
 
 ## Obtain and maintain a trusted certificate
 
@@ -150,311 +185,19 @@ dc exec -T edge nginx -s reload
 
 The `dc` helper is defined below. Updating files alone does not make running workers serve the new certificate. Recheck expiry and chain from a client afterward. Mount the certificate directory rather than individual leaf files so replacement files are visible. Keep renewal writing to that directory; symlinks into unmounted ACME directories will not resolve inside the container. [Nginx HTTPS documentation](https://nginx.org/en/docs/http/configuring_https_servers.html) explains the certificate and key configuration.
 
-## Prepare the deployment files
-
-### Directory layout and command convention
-
-Use the root-owned deployment directory `/srv/ledgeros`. Keep secrets outside the source checkout and keep backups on a protected filesystem with sufficient capacity:
-
-```text
-/srv/ledgeros/
-    release/                     approved repository checkout
-    ops/
-        compose.server.yml
-        Dockerfile
-        runtime.env
-        server_settings.py
-        api_clients.yml
-        preflight.sh
-        backup.sh
-        recovery_snapshot.py
-        firewall.sh
-        nginx.conf
-        tls/
-            fullchain.pem
-            privkey.pem
-    backups/                     protected staging before off-device transfer
-```
-
-As root, create the base directories before installing the files:
-
-```bash
-install -d -o root -g root -m 0750 /srv/ledgeros
-install -d -o root -g root -m 0700 /srv/ledgeros/ops /srv/ledgeros/ops/tls /srv/ledgeros/backups
-```
-
-Place the approved source checkout at `/srv/ledgeros/release`; record its revision. Make deployment files root-owned and not writable by application users. Secrets remain outside `release`. Do not paste secret-bearing `docker inspect` or expanded Compose output into tickets.
-
-In the administrative root shell, define the helper:
-
-```bash
-export LEDGEROS_ROOT=/srv/ledgeros
-dc() {
-  docker compose --project-name ledgeros-server \
-    --env-file "$LEDGEROS_ROOT/ops/runtime.env" \
-    -f "$LEDGEROS_ROOT/ops/compose.server.yml" "$@"
-}
-```
-
-All `dc` commands below use that separate file and stable project name. Do not combine it with the repository development Compose file: merging can retain database/web port exposure or development bind mounts. Do not use `make reset` or `docker compose down -v` on the accounting deployment; those operations can destroy volumes.
-
-Shell variables can override Compose interpolation values from `--env-file`. Use a controlled administrative environment and clear conflicting exported variables before operating; verify effective configuration with the preflight and runtime checks below. Do not `source runtime.env` as shell code. See [Compose interpolation precedence](https://docs.docker.com/compose/how-tos/environment-variables/variable-interpolation/).
-
-### Environment file
-
-Create `ops/runtime.env` with mode `600`. Replace every `REPLACE_` value before building or starting. Use a secret manager or password generator; independent `openssl rand -hex 32` values are suitable for a database password and integration secret, and a longer generated value for Django's key. Hex avoids Compose interpolation and quoting surprises.
-
-```dotenv
-DJANGO_SETTINGS_MODULE=server_settings
-DJANGO_SECRET_KEY=REPLACE_WITH_LONG_RANDOM_SECRET
-DJANGO_ALLOWED_HOSTS=forteresources.com
-DJANGO_DEBUG=0
-POSTGRES_DB=ledgeros
-POSTGRES_USER=ledgeros
-POSTGRES_PASSWORD=REPLACE_WITH_RANDOM_DATABASE_PASSWORD
-POSTGRES_HOST=db
-POSTGRES_PORT=5432
-LEDGEROS_API_CLIENTS_CONFIG=/run/ledgeros/api_clients.yml
-LEDGEROS_API_CLIENT_FULL_SECRET=REPLACE_WITH_INDEPENDENT_RANDOM_SECRET
-LEDGEROS_APP_IMAGE=ledgeros-server:REPLACE_WITH_RELEASE_ID
-PYTHON_IMAGE=REPLACE_WITH_APPROVED_PYTHON_312_IMAGE_REFERENCE
-POSTGRES_IMAGE=REPLACE_WITH_APPROVED_POSTGRES_16_IMAGE_REFERENCE
-NGINX_IMAGE=REPLACE_WITH_APPROVED_NGINX_IMAGE_REFERENCE
-GUNICORN_VERSION=REPLACE_WITH_APPROVED_VERSION
-HTTPS_BIND_IP=127.0.0.1
-```
-
-Select maintained images matching the Ubuntu server architecture, record their tested digest references such as `repository:tag@sha256:...`, and use a reviewed exact Gunicorn version. Do not assume an image built on an Apple silicon Mac will run natively on an amd64 server; build/test the target platform or retain a verified multi-platform image. These placeholders intentionally do not select future untested releases. The application presently permits dependency ranges rather than providing a full lockfile. Retain the built image, resolved dependency inventory and base digests so an identical release can be restored without rebuilding against changed dependencies.
-
-The proposed settings module below enforces production options. `DJANGO_DEBUG=0` alone cannot disable the repository's `local.py`, which sets DEBUG true directly. Ensure the active module is `server_settings`. Changing the PostgreSQL password environment variable after database initialization does not change the existing database role password; rotate the role and application configuration together during maintenance.
-
-### Deployment settings module
-
-Create `ops/server_settings.py`. It imports the existing production settings and adds deployment-specific requirements. It is mounted into the container; it does not modify accounting code.
-
-```python
-import os
-from django.core.exceptions import ImproperlyConfigured
-from config.settings.production import *  # noqa: F403
-
-if len(os.environ.get("DJANGO_SECRET_KEY", "")) < 64:
-    raise ImproperlyConfigured("Provide a production Django secret key.")
-DEBUG = False
-ALLOWED_HOSTS = ["forteresources.com"]
-CSRF_TRUSTED_ORIGINS = ["https://forteresources.com"]
-SECURE_SSL_REDIRECT = True
-SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
-SESSION_COOKIE_SECURE = True
-CSRF_COOKIE_SECURE = True
-SECURE_HSTS_SECONDS = 3600
-SECURE_HSTS_INCLUDE_SUBDOMAINS = False
-SECURE_HSTS_PRELOAD = False
-STATIC_URL = "/static/"
-STATIC_ROOT = "/staticfiles"
-```
-
-The short HSTS duration is an initial policy for this exact host. Do not enable include-subdomains or preload without the domain owner's review. Review [Django's deployment checklist](https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/) and [proxy-header settings](https://docs.djangoproject.com/en/5.2/ref/settings/#secure-proxy-ssl-header). Trusting the header is safe only when direct backend access is blocked and the proxy replaces client-provided values. The proxy configuration below does that. A trusted origin does not replace Django's CSRF token requirements.
-
-The repository uses UTC. Confirm that server-current-date reversal/credit behavior is understood by the accountant, especially near local midnight. Do not silently change application date semantics as part of deploying the service.
-
-### Application image
-
-Create `ops/Dockerfile`:
-
-```dockerfile
-ARG PYTHON_IMAGE
-FROM ${PYTHON_IMAGE}
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
-WORKDIR /app
-COPY pyproject.toml manage.py ./
-COPY apps ./apps
-COPY config ./config
-ARG GUNICORN_VERSION
-RUN test -n "$GUNICORN_VERSION" \
-    && python -c 'import tomllib; from pathlib import Path; print("\n".join(tomllib.loads(Path("pyproject.toml").read_text())["project"]["dependencies"]))' > /tmp/requirements.txt \
-    && pip install --no-cache-dir -r /tmp/requirements.txt "gunicorn==$GUNICORN_VERSION" \
-    && useradd --uid 10001 --create-home ledgeros \
-    && mkdir /staticfiles \
-    && chown ledgeros:ledgeros /staticfiles
-USER ledgeros
-CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "2", "--timeout", "60", "--error-logfile", "-"]
-```
-
-Use the Python 3.12 slim family, with its reviewed digest, for this Linux-container example. Dependencies are read from `pyproject.toml`; application modules run from `/app`, without relying on the repository's package-discovery behavior. The positive COPY list excludes the developer `.env`, Git history, local backups, and runtime certificate files from image layers. Do not replace it with `COPY .`. If dependency/build prerequisites differ on your selected architecture, resolve and test them in staging rather than adding development tools indiscriminately. Gunicorn serves the project's existing WSGI application; see its [run reference](https://gunicorn.org/run/). Worker count and timeouts require measurement for the actual workload.
-
-### Standalone Compose configuration
-
-Create `ops/compose.server.yml`:
-
-```yaml
-services:
-  db:
-    image: ${POSTGRES_IMAGE:?Set POSTGRES_IMAGE}
-    restart: unless-stopped
-    environment:
-      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB}
-      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    networks: [database]
-    healthcheck:
-      test: [CMD-SHELL, 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
-      interval: 5s
-      timeout: 5s
-      retries: 20
-    logging:
-      driver: json-file
-      options: {max-size: "10m", max-file: "5"}
-
-  web:
-    image: ${LEDGEROS_APP_IMAGE:?Set LEDGEROS_APP_IMAGE}
-    build:
-      context: ../release
-      dockerfile: ../ops/Dockerfile
-      args:
-        PYTHON_IMAGE: ${PYTHON_IMAGE:?Set PYTHON_IMAGE}
-        GUNICORN_VERSION: ${GUNICORN_VERSION:?Set GUNICORN_VERSION}
-    restart: unless-stopped
-    env_file: runtime.env
-    volumes:
-      - ./server_settings.py:/app/server_settings.py:ro
-      - ./api_clients.yml:/run/ledgeros/api_clients.yml:ro
-      - staticfiles:/staticfiles
-    networks: [application, database]
-    depends_on:
-      db: {condition: service_healthy}
-    healthcheck:
-      test:
-        - CMD
-        - python
-        - -c
-        - >-
-          import json,urllib.request;
-          r=urllib.request.Request('http://127.0.0.1:8000/api/v1/health/',headers={'Host':'forteresources.com','X-Forwarded-Proto':'https'});
-          assert json.load(urllib.request.urlopen(r,timeout=3))['status']=='ok'
-      interval: 10s
-      timeout: 5s
-      start_period: 20s
-      retries: 6
-    logging:
-      driver: json-file
-      options: {max-size: "10m", max-file: "5"}
-
-  edge:
-    image: ${NGINX_IMAGE:?Set NGINX_IMAGE}
-    restart: unless-stopped
-    ports: ["${HTTPS_BIND_IP:?Set HTTPS_BIND_IP}:443:443"]
-    volumes:
-      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
-      - ./tls:/etc/nginx/tls:ro
-      - staticfiles:/staticfiles:ro
-    networks: [application]
-    depends_on:
-      web: {condition: service_healthy}
-    logging:
-      driver: json-file
-      options: {max-size: "10m", max-file: "5"}
-
-networks:
-  application: {}
-  database:
-    internal: true
-
-volumes:
-  postgres_data: {}
-  staticfiles: {}
-```
-
-Only edge publishes a host port. The database network is private; edge does not join it. Runtime secrets reside in the environment and are visible to Docker administrators; `env_file` is not a secret vault. Volume names derive from the stable project name. Changing that name can produce an empty database that looks like lost books.
-
-The web healthcheck checks the running server and database connection without disabling HTTPS redirects. Its forwarded header is supplied inside the container. It does not certify schema currency or accounting integrity. Edge waits for healthy web on Compose startup; this is not automatic recovery from later unhealthy states. Review [Compose startup ordering](https://docs.docker.com/compose/how-tos/startup-order/).
-
-The PostgreSQL image's initialization user is a database superuser. This minimal reference uses that role for application connections and migrations. Record that privilege explicitly in the deployment review; an organization requiring separate runtime and migration roles must provision and test them before release. Do not assume naming the role `ledgeros` makes it unprivileged.
-
-### HTTPS proxy configuration
-
-Create `ops/nginx.conf`, using an approved official Nginx image compatible with this configuration:
-
-```nginx
-log_format ledgeros '$remote_addr $request_method $uri $status '
-                    '$body_bytes_sent $request_time';
-
-server {
-    listen 443 ssl default_server;
-    server_name forteresources.com;
-    ssl_certificate /etc/nginx/tls/fullchain.pem;
-    ssl_certificate_key /etc/nginx/tls/privkey.pem;
-    ssl_protocols TLSv1.2 TLSv1.3;
-    server_tokens off;
-    client_max_body_size 2m;
-    access_log /dev/stdout ledgeros;
-    error_log /dev/stderr warn;
-
-    if ($host != forteresources.com) { return 444; }
-
-    location /static/ {
-        alias /staticfiles/;
-    }
-
-    location / {
-        proxy_pass http://web:8000;
-        proxy_set_header Host forteresources.com;
-        proxy_set_header X-Forwarded-Proto https;
-        proxy_set_header X-Forwarded-For $remote_addr;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_read_timeout 65s;
-        proxy_next_upstream off;
-    }
-}
-```
-
-The log format omits query strings, request bodies, and authentication headers. Review error logs for sensitive content before sharing. Request size is an initial operating limit; raise it only for measured, approved integration needs. Do not enable proxy retries of accounting writes to mask timeouts. Preserve original paths and trailing slashes; they matter for signed integration requests. The upstream configuration follows [Nginx proxy directives](https://nginx.org/en/docs/http/ngx_http_proxy_module.html).
-
-### Integration client registry
-
-Initially create `ops/api_clients.yml` as:
-
-```yaml
-api_clients: []
-```
-
-This disables configured integration clients until intentionally provisioned. For each approved integration, add a distinct client ID, unquoted Boolean `enabled`, secret environment-variable reference, minimum scopes and allowed event types according to the [integration contract in the PRD](PRD.md#integration). Add its independent secret to `runtime.env`; recreate web when changing environment values. Omit `api_key_env` so the current optional API-key write bypass is not configured. Do not copy the repository's full-access example into production without review.
-
 ## Build and initialize
 
-Perform the first deployment with no real accounting data and no client access until the acceptance checks pass. These commands assume the proposed files have been created and all placeholders replaced.
+Perform the first deployment with no real accounting data and no client access until the acceptance checks pass. Run setup first, install the certificate/key, and review the generated site configuration before these commands.
 
 ### Run preflight
 
-Create `ops/preflight.sh` as follows and run it with `bash "$LEDGEROS_ROOT/ops/preflight.sh"`. It checks files without printing secrets. Supply image digests and the version from your release approval; resolving a placeholder is not approval of that dependency.
+After installing certificate/key files in ops/tls, run:
 
 ```bash
-#!/bin/bash
-set -euo pipefail
-LEDGEROS_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-test "$(id -u)" -eq 0
-for item in compose.server.yml Dockerfile runtime.env server_settings.py api_clients.yml nginx.conf firewall.sh tls/fullchain.pem tls/privkey.pem; do
-  test -s "$LEDGEROS_ROOT/ops/$item"
-done
-if grep -q 'REPLACE_' "$LEDGEROS_ROOT/ops/runtime.env"; then
-  printf '%s\n' 'Resolve runtime.env placeholders before starting.' >&2
-  exit 1
-fi
-test "$(stat -c '%a' "$LEDGEROS_ROOT/ops/runtime.env")" = 600
-test "$(stat -c '%a' "$LEDGEROS_ROOT/ops/tls/privkey.pem")" = 600
-test -f "$LEDGEROS_ROOT/release/manage.py"
-docker info > /dev/null
-docker compose --project-name ledgeros-server \
-  --env-file "$LEDGEROS_ROOT/ops/runtime.env" \
-  -f "$LEDGEROS_ROOT/ops/compose.server.yml" config --quiet
-openssl x509 -in "$LEDGEROS_ROOT/ops/tls/fullchain.pem" -noout -checkend 604800
-printf '%s\n' 'Preflight passed. Verify certificate SAN, trust and network policy separately.'
+python3 /srv/ledgeros/ops/preflight.py
 ```
 
-Expected result: exit status zero and the final message. Any nonzero status stops this phase. `stat -c` is GNU/Linux syntax. The seven-day certificate check is an initial expiry margin; it does not validate hostname, chain trust or renewal. Confirm these separately. If the certificate is closer to expiry, renew it before installation.
-
-Check ownership and host permissions: root owns `ops`, `backups`, environment and certificate key; private directories use mode `700`, environment/key use `600`. Mount the settings module and registry as root-owned mode `644` files so container UID 10001 can read them through their individual read-only mounts. Root-only parent directories protect them on the host. Keep scripts root-owned and not writable by other users. Bind mounts preserve Linux file permissions; verify UID access rather than weakening an entire directory. The Nginx master reads the root-only key through its read-only mount.
+Require successful exit and Preflight passed. It checks root-owned permissions/configuration, exact SAN, matching key/certificate, a seven-day expiry margin, Linux Docker daemon and Compose syntax. It does not establish client CA trust, firewall denial, schema currency or accounting integrity. --config-only explicitly skips TLS/Docker checks and cannot substitute for full preflight before release. Review image pinning notices and retain tested digests.
 
 ### Initialize on loopback
 
@@ -498,7 +241,7 @@ Have the accountant approve chart, periods, currency and cutover plan before rea
 ### Enable approved internal clients
 
 1. Install and start the firewall unit under operations, record upstream ACLs and approved/denied segments, and confirm no public forwarding or tunnel exists. Verify `iptables -w -S DOCKER-USER` includes the reviewed restriction.
-2. Change `HTTPS_BIND_IP` from `127.0.0.1` to the assigned private IPv4, for example `192.168.50.20`, in `runtime.env`. It must match `firewall.sh` and be present on the server. Clear any conflicting exported `HTTPS_BIND_IP` in the operating shell.
+2. Change `HTTPS_BIND_IP` from `127.0.0.1` to the assigned private IPv4, for example `192.168.50.20`, in `runtime.env`. It must equal `LEDGEROS_LAN_IP` and be present on the server. The installed wrapper clears conflicting caller exports.
 3. Run `dc config --quiet`, then `dc up -d --force-recreate edge` to apply the port mapping. A simple container restart does not update published-port configuration.
 4. Perform both approved-client and denied-segment tests immediately. If an unintended path reaches 443, set `HTTPS_BIND_IP=127.0.0.1` and recreate edge again while investigating.
 
@@ -559,108 +302,32 @@ For planned shutdown, pause integrations/users and the backup timer, wait for in
 
 ### Install boot services
 
-Create root-owned mode `644` unit files under `/etc/systemd/system`. Create `ledgeros-firewall.service` first; `ops/firewall.sh` must be installed, root-owned, not writable by others and adapted to the actual private IP and approved CIDR.
-
-```ini
-[Unit]
-Description=LedgerOS Docker forwarding restriction
-Requires=docker.service
-After=docker.service
-PartOf=docker.service
-
-[Service]
-Type=oneshot
-RemainAfterExit=yes
-ExecStart=/bin/bash /srv/ledgeros/ops/firewall.sh
-
-[Install]
-WantedBy=docker.service
-```
-
-Then create `ledgeros.service`. Enable it only after initial migrations, static collection, certificate validation and loopback health checks have succeeded. It starts the already built release and never performs migrations on boot.
-
-```ini
-[Unit]
-Description=LedgerOS accounting containers
-Requires=docker.service ledgeros-firewall.service
-Wants=network-online.target
-After=docker.service ledgeros-firewall.service network-online.target
-PartOf=docker.service
-RequiresMountsFor=/srv/ledgeros
-
-[Service]
-Type=oneshot
-RemainAfterExit=yes
-WorkingDirectory=/srv/ledgeros/ops
-ExecStart=/usr/bin/docker compose --project-name ledgeros-server --env-file /srv/ledgeros/ops/runtime.env -f /srv/ledgeros/ops/compose.server.yml up -d --no-build --pull never --wait --wait-timeout 120
-ExecStop=/usr/bin/docker compose --project-name ledgeros-server --env-file /srv/ledgeros/ops/runtime.env -f /srv/ledgeros/ops/compose.server.yml stop
-TimeoutStartSec=180
-TimeoutStopSec=120
-
-[Install]
-WantedBy=multi-user.target
-```
-
-The services use the rootful daemon's default local socket and `/usr/bin/docker`. Verify that location and context on the server. Keep the selected images available locally or load the approved archives before enabling boot. Configure the appropriate network wait-online service for the server's network manager, and include the Docker data filesystem in boot/mount dependencies if it is separately mounted. The upstream ACL must remain protective while Docker restarts its containers before these oneshot checks complete.
+Setup already installs the unit templates under ops/systemd. Copy them to the host using setup, after loopback initialization succeeds:
 
 ```bash
-systemd-analyze verify /etc/systemd/system/ledgeros-firewall.service /etc/systemd/system/ledgeros.service
+python3 /srv/ledgeros/release/deploy/ubuntu/setup.py --install-systemd
+systemd-analyze verify /etc/systemd/system/ledgeros*.service /etc/systemd/system/ledgeros*.timer
 systemctl daemon-reload
 systemctl enable --now ledgeros-firewall.service ledgeros.service
 systemctl status ledgeros-firewall.service ledgeros.service --no-pager
 journalctl -u ledgeros.service -u ledgeros-firewall.service -n 100 --no-pager
 ```
 
-Require successful validation/startup and then verify HTTPS and network denial remotely. `active (exited)` describes successful oneshot execution, not continuous application health. Docker restart policies handle container process exits; independent monitoring detects unhealthy services. `systemctl stop ledgeros.service` is the normal planned stop; use `systemctl start ledgeros.service` to resume. If containers were manually stopped while the unit remained active, `systemctl restart ledgeros.service` reapplies desired state. Manual inspection through `dc` remains available.
+Setup copies units but never reloads/enables/starts them, and preserves existing units. The app service starts existing images without build, pull or migration, waits for readiness and requires Docker/firewall. Configure wait-online and separately mounted data dependencies for the actual server. Docker policies restart exited containers; active (exited) oneshot status is not continuous app health. The upstream ACL covers Docker chain-recreation intervals. Use systemctl stop/start ledgeros.service for planned stop/resume; restart it if manual Compose stops left the unit active.
 
-### Schedule local backups with systemd
+### Schedule local backups
 
-After installing and testing `ops/backup.sh` from the next section, create `ledgeros-backup.service`:
-
-```ini
-[Unit]
-Description=LedgerOS local database backup
-Requires=docker.service
-After=docker.service ledgeros.service
-RequiresMountsFor=/srv/ledgeros/backups
-
-[Service]
-Type=oneshot
-User=root
-UMask=0077
-Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-WorkingDirectory=/srv/ledgeros
-ExecStart=/usr/bin/flock -n /run/ledgeros-backup.lock /bin/bash /srv/ledgeros/ops/backup.sh
-TimeoutStartSec=1800
-```
-
-Create `ledgeros-backup.timer` for a nightly initial policy. Approve a more frequent schedule if required by RPO.
-
-```ini
-[Unit]
-Description=LedgerOS nightly backup schedule
-
-[Timer]
-OnCalendar=*-*-* 02:00:00 UTC
-Persistent=true
-RandomizedDelaySec=300
-Unit=ledgeros-backup.service
-
-[Install]
-WantedBy=timers.target
-```
+Test the packaged backup before enabling its nightly UTC timer:
 
 ```bash
-systemd-analyze verify /etc/systemd/system/ledgeros-backup.service /etc/systemd/system/ledgeros-backup.timer
-systemctl daemon-reload
 systemctl start ledgeros-backup.service
 systemctl status ledgeros-backup.service --no-pager
+journalctl -u ledgeros-backup.service -n 50 --no-pager
 systemctl enable --now ledgeros-backup.timer
 systemctl list-timers ledgeros-backup.timer --all
-journalctl -u ledgeros-backup.service -n 50 --no-pager
 ```
 
-Require a completed test backup and checksum before enabling the timer. A successful oneshot backup normally returns to `inactive (dead)` with exit status zero. `Persistent=true` catches up a missed calendar run after the timer becomes available; it does not make a powered-off host run jobs. Connect service failures and missing off-host receipts to the monitoring system. The local timer does not provide encryption or off-host transfer; provision and test that separate monitored stage. The lock prevents overlapping scheduled/manual service invocations. Use `systemctl stop ledgeros-backup.timer` during write freezes and verify an already running backup service has finished before proceeding. See the [systemd timer](https://www.freedesktop.org/software/systemd/man/latest/systemd.timer.html) and [service](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html) references.
+A successful backup oneshot returns to inactive with exit zero. It uses a lock, private umask and initial 30-minute timeout. The timer runs around 02:00 UTC with up to five minutes of randomized delay, catching up missed calendar runs on startup. Approve timeout/frequency against RPO and data volume. Persistent timers cannot run while powered off. Monitor failures and missing off-host receipts independently. Local success does not prove encryption/transfer; configure that separate stage with approved tools. Pause the timer and wait for an active job before checkpoints/maintenance. See [systemd timers](https://www.freedesktop.org/software/systemd/man/latest/systemd.timer.html).
 
 ## Back up and restore
 
@@ -672,76 +339,19 @@ Agree backup frequency with the owner of the books. A nightly backup can lose up
 
 ### Create a logical database backup
 
-Create `ops/backup.sh`. It uses the PostgreSQL container's matching tools, exits on failure and only gives a completed dump its `.dump` extension after archive validation. A failed run can leave a staging file for investigation; it must not be treated as a completed backup.
+Run the installed script:
 
 ```bash
-#!/bin/bash
-set -euo pipefail
-umask 077
-LEDGEROS_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-dc() {
-  docker compose --project-name ledgeros-server \
-    --env-file "$LEDGEROS_ROOT/ops/runtime.env" \
-    -f "$LEDGEROS_ROOT/ops/compose.server.yml" "$@"
-}
-mkdir -p "$LEDGEROS_ROOT/backups"
-stage="$(mktemp "$LEDGEROS_ROOT/backups/ledgeros-$(date -u +%Y%m%dT%H%M%SZ).XXXXXX")"
-dc exec -T db sh -c 'exec pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > "$stage"
-test -s "$stage"
-dc exec -T db pg_restore --list < "$stage" > /dev/null
-final="$stage.dump"
-mv "$stage" "$final"
-sha256sum "$final" > "$final.sha256"
-printf 'Local backup complete: %s\n' "$final"
+/srv/ledgeros/ops/backup.sh
 ```
 
-Run `bash "$LEDGEROS_ROOT/ops/backup.sh"`; require exit status zero and the completion message. Select the exact completed file for recovery with `export LEDGEROS_BACKUP_FILE=/absolute/path/to/the-selected.dump`. Do not select the newest filename without checking the job record. The checksum file records the original absolute path; after transferring the dump, compute its hash at the new location and compare the digest value.
+Require exit zero, a completed .dump file, checksum and completion message. The script stops on error, validates the archive and computes its digest before assigning a completed dump extension. Failed staging files are not completed backups. Archive readability is not restorability. Select the exact completed file with `export LEDGEROS_BACKUP_FILE=/absolute/path/to/selected.dump`; do not pick merely by newest filename.
 
-Archive listing checks format readability, not restorability. Record timestamp, release/image, migration state, hash, exit status and last successful restore drill. Encrypt and transfer dump, checksum and protected recovery configuration off-device with the approved backup tool, confirm transfer/decryption, and apply retention. A local script success does not establish off-device backup success. Do not put plaintext secrets in backup job logs. Preserve the script's nonzero exit status in the scheduler and alert on absent runs. Protect staging files with the same retention and access policy as completed dumps.
-
-`pg_dump` provides a database-consistent snapshot while the database is in use, but a pre-upgrade/cutover backup should follow a write freeze so clients and external source systems share a known checkpoint. Review [PostgreSQL SQL dump and restoration guidance](https://www.postgresql.org/docs/16/backup-dump.html).
+Record timestamp, release/image, migration state, digest, exit and restore evidence. Encrypt/transfer dump, checksum and recovery configuration off-host; confirm transfer/decryption and retention. The script does not implement encryption or transfer. The checksum file contains the original path; compare its digest value after moving a file. Preserve nonzero exits and missed-run alerts in monitoring. Protect staging files like completed dumps. A pre-upgrade checkpoint requires a write freeze even though ordinary pg_dump snapshots are database-consistent online. See [PostgreSQL dump guidance](https://www.postgresql.org/docs/16/backup-dump.html).
 
 ### Capture a recovery checkpoint
 
-Create root-owned mode `644` `ops/recovery_snapshot.py` using the following read-only script, so container UID 10001 can read the mounted file. It fingerprints every Accounting application table, including idempotency/audit records, and records all account balances including inactive accounts. It prints hashes and balances, not request payloads or secrets. Its output is still confidential accounting evidence. It is a recovery comparison, not a certification that the source books were correct.
-
-```python
-import hashlib
-import json
-import os
-import sys
-
-sys.path.insert(0, "/app")
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "server_settings")
-import django
-django.setup()
-
-from django.apps import apps
-from django.db import connection, transaction
-from apps.accounting.models import Account
-from apps.accounting.selectors.balances import account_balance
-
-result = {"tables": {}, "account_balances": []}
-with transaction.atomic():
-    with connection.cursor() as cursor:
-        cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-    for model in sorted(apps.get_app_config("accounting").get_models(), key=lambda m: m._meta.label):
-        digest = hashlib.sha256()
-        count = 0
-        for row in model.objects.order_by("pk").values().iterator(chunk_size=500):
-            encoded = json.dumps(row, sort_keys=True, default=str, separators=(",", ":")).encode()
-            digest.update(encoded + b"\n")
-            count += 1
-        result["tables"][model._meta.label] = {"count": count, "sha256": digest.hexdigest()}
-    for account in Account.objects.order_by("pk"):
-        result["account_balances"].append({
-            "id": account.pk,
-            "code": account.account_code,
-            "active": account.is_active,
-            "balance": str(account_balance(account)),
-        })
-print(json.dumps(result, sort_keys=True, indent=2))
-```
+Setup installs the read-only recovery_snapshot.py (mode 644 for UID 10001). It fingerprints every Accounting table, including request/audit records, and all account balances including inactive accounts under a repeatable-read read-only transaction. Output is confidential accounting evidence, not payloads/secrets or proof of source accounting correctness.
 
 For the initial restore rehearsal or a pre-upgrade checkpoint, pause integrations and user access, stop edge and web, and ensure no other jobs write to the database. Leave db running. Run:
 
@@ -760,11 +370,7 @@ Require successful script exits and no diff output with diff exit status zero. I
 Use matching release files/images and PostgreSQL 16. Define a helper with a different project name; it creates separate named volumes and networks:
 
 ```bash
-dr() {
-  docker compose --project-name ledgeros-restore \
-    --env-file "$LEDGEROS_ROOT/ops/runtime.env" \
-    -f "$LEDGEROS_ROOT/ops/compose.server.yml" "$@"
-}
+dr() { /srv/ledgeros/ops/compose.sh --project ledgeros-restore "$@"; }
 dr up -d db
 dr ps
 ```
@@ -799,7 +405,7 @@ Do not restore over the only live database copy, reinitialize Docker's data root
 1. Test the new source revision, dependencies, images, migrations, HTTPS/static behavior and relevant integrations in isolation. Review application defects and run the repository's container test suite.
 2. Retain the old application image and config. Build/tag the new immutable application image and record `pip freeze` from it, for example `dc run --rm --no-deps web pip freeze`. Do not publish its environment values.
 3. Schedule downtime, pause all writers and the backup timer, let active backup/request operations finish, and take a verified backup/checkpoint. Stop edge and web before applying migrations; keep db running.
-4. Update the approved release checkout and selected image/configuration. Review `dc run --rm web python manage.py migrate --plan`, apply reviewed migrations, run checks and collectstatic, then start web and edge.
+4. Fetch/check out the approved release and choose a new image tag. Review/apply changed templates explicitly; setup preserves existing installed files. Review `dc run --rm web python manage.py migrate --plan`, apply reviewed migrations, run checks and collectstatic, then start web and edge.
 5. Restart edge after recreating web so Nginx resolves the current container address. Validate HTTPS, Admin assets, settings, migration state, existing books and monitoring before allowing writes. Reapply the deployment service state and resume the backup timer when maintenance is complete.
 6. Retain upgrade logs, actual release identifiers and recovery checkpoint.
 

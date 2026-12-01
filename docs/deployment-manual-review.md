@@ -1,6 +1,6 @@
 # LedgerOS Deployment Manual Rubric and Assessment
 
-Reviewed 30 November 2026. This is the author's assessment of the [deployment manual](deployment-manual.md) for Docker Engine on Ubuntu Server, with internal HTTPS access at `forteresources.com`. The revised document scores **91/100**, matching the previous macOS edition's 91/100. This measures documentation quality at its stated draft scope, not completed server acceptance or authorization for production release.
+Reviewed 30 November 2026 against base revision `d16d431` plus this working tree. This is the author's assessment of the [deployment manual](deployment-manual.md) and [packaged workflow](../deploy/ubuntu/README.md) for Docker Engine on Ubuntu Server, with internal HTTPS at `forteresources.com`. The revised score is **95/100**, up from the previous 91/100. It measures the documented, tested deployment workflow, not acceptance of a particular live Ubuntu server.
 
 ## Rubric
 
@@ -21,21 +21,25 @@ Acceptance requires at least 90/100, ratings of at least 4 for technical accurac
 
 ## Comparison with the previous edition
 
-The same rating scale, weights, formula, critical minimums and acceptance rules are retained. The former macOS-suitability slot is assessed as Ubuntu platform suitability at the same 10% weight and level of detail. Platform-specific terminology changes reflect the user's new target, not an easier scoring standard. The comparison baseline is the final reviewed macOS edition, not its earlier 74-point draft.
+The same rating scale, weights, formula, critical minimums and acceptance rules are retained. Platform suitability remains a 10% criterion assessed for Ubuntu. The baseline is the previous 91-point Ubuntu manual, which required administrators to construct deployment files manually. Repository packaging and a tested installer address that reproducibility gap; remaining site inputs and acceptance tests remain explicit.
 
 | Criterion | Previous rating | Previous points | Ubuntu rating | Ubuntu points |
 |---|---:|---:|---:|---:|
 | Technical accuracy | 4 | 16 | 4 | 16 |
-| Reproducibility | 4 | 16 | 4 | 16 |
+| Reproducibility | 4 | 16 | 5 | 20 |
 | HTTPS and network controls | 5 | 15 | 5 | 15 |
 | Backup and recovery | 5 | 15 | 5 | 15 |
 | Operations and upgrades | 5 | 10 | 5 | 10 |
 | Platform suitability | 5 | 10 | 5 | 10 |
 | Clarity and navigation | 5 | 5 | 5 | 5 |
 | Verification evidence | 4 | 4 | 4 | 4 |
-| **Total** | | **91/100** | | **91/100** |
+| **Total** | | **91/100** | | **95/100** |
 
 ## Revisions made
+
+The current revision implements the installation rather than asking administrators to assemble it. `deploy/ubuntu/setup.py` installs the packaged configuration/scripts/units into ROOT/ops, creates protected directories and generates independent random secrets. It preserves existing configuration, secrets, certificates and backups on repeat runs, rejects unsafe destinations and conflicting inputs, and starts no services. `--install-systemd` copies but never enables units. The manual now starts with cloning and running setup, then follows the generated workflow; embedded duplicate configuration/script listings were removed in favor of maintained source files.
+
+The package adds a Compose wrapper to prevent caller environment overrides, strict data-only configuration parsing, certificate SAN/key/expiry checks, failure-safe backup/checksum handling, and automated installation/failure-path tests. The image and full Nginx/Gunicorn/PostgreSQL workflow were exercised in a separate stack. The previous Ubuntu conversion also supplied:
 
 - Replaced Docker Desktop/macOS setup with Ubuntu Server 24.04 LTS, rootful Docker Engine, named sudo administration, SSH/console recovery, target-architecture images, time synchronization and monitored native storage.
 - Moved the deployment to root-owned `/srv/ledgeros`, renamed the settings module/Compose file/project consistently, and documented Linux bind-mount UID permissions, GNU `stat` and `sha256sum`.
@@ -47,9 +51,9 @@ The same rating scale, weights, formula, critical minimums and acceptance rules 
 
 ## Final rating rationale
 
-**Technical accuracy 4/5.** Source and current official references support the architecture and Ubuntu-specific procedures. Settings, healthcheck, Linux preflight and backup examples were exercised with controlled fixtures. The production image, Nginx runtime, actual firewall and full restore have not been exercised on an Ubuntu server; 5 would overstate verification.
+**Technical accuracy 4/5.** The actual production image built, ran as UID 10001, applied migrations and collected static files. Nginx served verified-name HTTPS health/login/CSS requests, and a real PostgreSQL restore matched the source fingerprint. Actual Ubuntu boot, filtering, renewal and off-host recovery acceptance remain pending; 5 would overstate target-platform verification.
 
-**Reproducibility 4/5.** The document supplies concrete files, ordered procedures, stop conditions and outcome checks, including systemd unit examples. Site inputs remain: actual address/CIDRs, reviewed image/version selections, DNS provider, certificate tooling and backup transfer/encryption tooling. The Docker installation follows the official signed-repository procedure rather than freezing a potentially stale apt-repository bootstrap command into the manual.
+**Reproducibility 5/5.** The repository package now creates the documented layout, scripts, configuration, secrets and unit templates through one installer. Tests prove first installation, repeat-run preservation, conflict/symlink rejection, private permissions and explicit unit copying. The installed wrapper fixes the Compose file/project and neutralizes caller interpolation overrides. The administrator supplies explicit site IP/CIDR, DNS, certificate, approved image references and off-host backup integration; those are identified configuration inputs, not missing files to author. Upgrades preserve site edits and require explicit template review.
 
 **HTTPS and network controls 5/5.** The design retains exact-name TLS, internal DNS, certificate renewal, proxy header replacement and unpublished application/database ports. It now adds private-interface publication, Docker forwarding restrictions and continuous upstream protection, with denied-network tests after daemon and server restart. This rates specified controls, not installed packet filtering. Database-superuser use in the minimal reference and current application authorization defects remain disclosed for deployment review.
 
@@ -61,27 +65,31 @@ The same rating scale, weights, formula, critical minimums and acceptance rules 
 
 **Clarity and navigation 5/5.** Linked contents, a phase sequence, service definitions, site inputs, ordered procedures, expected results and symptom-based troubleshooting support an administrator unfamiliar with LedgerOS. Reference configurations remain clearly identified as proposed files.
 
-**Verification evidence 4/5.** Meaningful syntax, configuration and behavior checks passed in Docker. Complete target-server acceptance remains pending and is stated clearly; a fully verified deployment would require that additional evidence.
+**Verification evidence 4/5.** Repository safety tests, regression checks, production build, real internal HTTPS smoke and nonempty-database restore comparison provide executable evidence. Live Ubuntu systemd/network/renewal acceptance is not simulated away and remains clearly pending.
 
 ## Checks executed
 
-Validation ran in the repository's Docker `web` service using temporary fixtures. It did not modify application code, live accounting records, DNS, certificate configuration, firewall rules or published service ports.
+Unit/regression checks ran in the repository's development `web` container. A separate `ledgeros-package-qa` stack and `ledgeros-package-restore` database used temporary installation files, separate named volumes, a test CA and no published host ports. The restore fixture was a disposable 123.45 posted cash/revenue journal created through domain services. No live books, public/internal DNS, host firewall or host service configuration were changed.
 
 | Check | Result and scope |
 |---|---|
 | Contents, local links and table structure | Passed, including the explicit PRD integration fragment |
-| Python and shell syntax | Both Python blocks and all 16 Bash blocks parsed successfully |
+| Installer and script safety | 15 focused tests passed: first setup, rerun preservation, invalid networks, conflicts/symlinks, unit preservation, env override prevention, permissions, real test-certificate checks including encrypted/mismatched keys, backup dump/archive/checksum failures, firewall repeatability |
 | YAML and architecture assertions | Passed: private DB network, no app/database publication, loopback default, and healthy-web dependency |
-| systemd examples | Four INI blocks parsed; checked script paths, firewall startup dependency, no-build startup and persistent backup timer linkage |
+| systemd templates | Installer tests rendered/parsed four units and proved existing custom units are preserved; actual Ubuntu unit verification/startup remains pending |
 | Deployment settings | Loaded the proposed module; verified exact host/origin, secure cookies, HTTPS redirect and static root; confirmed short-key rejection |
-| Linux preflight | Fixture run passed using real GNU `stat`; unresolved placeholders and unsafe environment-file permissions caused nonzero exits without success messages |
+| Linux preflight | Installed standard-library validator passed config/TLS fixture checks and rejected unsafe permissions, invalid binds, encrypted keys and mismatched certificate/key; CA trust still needs client acceptance |
 | Firewall script | Stub execution checked original-destination/direction/CIDR arguments, one insertion across two runs, and failure when the Docker user chain is absent |
 | Backup dump failure | Injected failure returned nonzero, printed no completion message and produced no completed `.dump` artifact |
 | Backup archive-validation failure | Injected failure returned nonzero, printed no completion message and produced no completed `.dump` artifact |
 | Backup success | Fixture run produced the expected completed dump, checksum file and completion message |
 | Application healthcheck | Local HTTP fixture verified exact path, Host and scheme headers; accepted `ok` and rejected a non-ok response |
+| Production build and initialization | Built Gunicorn image; verified nonroot UID and absent `/app/.env`; applied PostgreSQL migrations and collected 154 static files |
+| Real HTTPS | Nginx test certificate trusted explicitly by the QA client; exact hostname verification succeeded for DB health, Admin login and CSS without disabling TLS verification |
+| Real dump and restoration | Custom-format archive restored into fresh separate PostgreSQL volume with exit-on-error; all Accounting table fingerprints and account balances matched, including the nonempty posted journal fixture |
+| Regression checks | Django system check and migration drift check passed; **200 tests passed** in the final complete Docker run, including all 15 deployment safety cases; six existing Django deprecation warnings remain |
 
-Nine validation groups passed in the existing project container. It is a Linux container, not a booted Ubuntu Server. Backup/preflight tests used stub Docker/certificate commands and fixture files, not actual certificate validation or `pg_dump`/`pg_restore`. Firewall tests substituted only the iptables executable path with a stub; no host packet filtering changed. Unit INI checks are not `systemd-analyze verify` or boot acceptance. The recovery snapshot was syntax-checked against model/selector interfaces, not run against a database. Actual Ubuntu permissions, unit verification/startup, timer operation, Docker publication, certificate/DNS, denied-network, reboot, production image-build and full restore acceptance remain pending on the target server.
+The test host uses Docker Desktop to run Linux containers; it is not a booted Ubuntu server. Safety tests stub external Docker/firewall commands where mutation is inappropriate, while OpenSSL certificate tests use actual temporary certificates. The real integration stack exercised PostgreSQL dump/restore and the recovery script against a nonempty database. A checksum adapter on the macOS QA host provided the same SHA-256 digest for that archive; native GNU checksum behavior is covered in Linux tests. The test CA/private Docker hostname alias does not prove organizational/public trust or site DNS. No unit was enabled on the host and no real iptables rule was changed. Actual Ubuntu unit verification/boot, timer behavior, network denial across restarts, certificate renewal and encrypted off-host restoration remain required.
 
 ## Evidence sources
 
@@ -89,4 +97,4 @@ Repository review covered [production settings](../config/settings/production.py
 
 ## Acceptance result
 
-The Ubuntu rewrite scores **91/100**, meeting the user's requirement to equal or exceed the previous 91/100 under the same weighted rubric. All critical ratings are at least 4/5. No known material documentation error remains after review. Production readiness remains conditional on the actual-server acceptance checklist and unresolved application limitations in the PRD. Reassess affected sections when platform versions, deployment choices or application behavior change.
+The packaged Ubuntu workflow scores **95/100** under the same rubric, exceeding the previous 91/100. All critical ratings remain at least 4/5. No known material documentation error remains after review. This score does not certify target-server production readiness; complete the site's acceptance checklist and review unresolved application limitations in the PRD.

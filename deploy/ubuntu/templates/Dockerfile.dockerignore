@@ -1,0 +1,10 @@
+**
+!pyproject.toml
+!manage.py
+!apps/
+!apps/**
+!config/
+!config/**
+**/__pycache__
+**/*.pyc
+**/.env*

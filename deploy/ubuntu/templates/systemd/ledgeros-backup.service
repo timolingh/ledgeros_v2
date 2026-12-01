@@ -1,0 +1,14 @@
+[Unit]
+Description=LedgerOS local database backup
+Requires=docker.service
+After=docker.service ledgeros.service
+RequiresMountsFor=@DEPLOY_ROOT@/backups
+
+[Service]
+Type=oneshot
+User=root
+UMask=0077
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+WorkingDirectory=@DEPLOY_ROOT@
+ExecStart=/usr/bin/flock -n /run/ledgeros-backup.lock /bin/bash @DEPLOY_ROOT@/ops/backup.sh
+TimeoutStartSec=1800
