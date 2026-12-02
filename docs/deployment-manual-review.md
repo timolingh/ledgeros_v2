@@ -1,5 +1,41 @@
 # LedgerOS Deployment Manual Rubric and Assessment
 
+## Readability review — 1 December 2026
+
+The revised [deployment manual](deployment-manual.md) is assessed at **4/5 for readability** against the practical standard established by its rewritten Configuration and command convention section. This supersedes the historical 5/5 clarity rating below. The earlier review placed too much weight on coverage and too little on whether a reader could execute each procedure without filling in missing steps.
+
+This review covers the document and its agreement with the repository scripts. It is not a new live deployment test or a recalculation of the historical overall score. The prior 95/100 score and recorded runtime tests below describe the earlier assessment, not new evidence from this revision.
+
+### Readability standard and result
+
+A rating of 4 means an Ubuntu administrator unfamiliar with LedgerOS can follow the main procedures, with explicit handoffs for site-specific DNS, network, certificate and accounting decisions. A rating of 5 would additionally require observed use by a representative administrator and complete, tested site-specific provider procedures.
+
+| Criterion | Rating | Evidence in the revised manual |
+|---|---:|---|
+| Command context | 4/5 | Identifies Ubuntu versus client commands, root shell, working directory rules, temporary helpers and reconnection steps |
+| Actionable sequence | 4/5 | Separates setup, build, migrations and startup; installs boot/firewall services before client access; adds maintenance and upgrade commands |
+| Plain language | 4/5 | Explains service names, CIDR, A/AAAA, CA/SAN, migrations and normal service completion; separates technical details from actions |
+| Results and failures | 4/5 | Gives expected outputs/statuses, stop conditions, backup result checks, checksum checks and snapshot comparison outcomes |
+| Navigation and required inputs | 4/5 | Provides an installation worksheet, ordered contents, provider responsibilities, acceptance evidence and a handoff record |
+
+### Corrections and verification
+
+- Replaced the repository URL placeholder with the actual HTTPS URL and explained private-repository authentication and the SSH alternative.
+- Replaced undefined `LEDGEROS_ROOT` references with explicit standard installation paths.
+- Added unique private checkpoint directories and explained how to associate their snapshots with the selected completed dump.
+- Defined the backup/checkpoint variables and the separate restore helper, including what must be repeated in a new shell.
+- Added checks for an unused restore project before creating its database.
+- Replaced stale certificate cross-references with actual paths and a link to the helper definition.
+- Explained timer pauses, successful backup-service completion, restart/reboot checks, release selection, image building and service-state recovery.
+
+Verification for this revision: all Bash command blocks were checked with `bash -n` without executing deployment commands; local file links and heading/explicit-anchor targets were checked; `git diff --check` passed. Commands were compared with `setup.py`, the Compose wrapper/configuration, backup/firewall scripts, Dockerfile and systemd templates. No runtime code changed and no installation, firewall, service, database or network operation was executed.
+
+Remaining limits: certificate-provider commands, network policy implementation, off-host encryption/transfer and specialized application acceptance tests require the site's authorized administrators. The manual identifies those handoffs and requires recorded evidence. Live Ubuntu startup, restart filtering, renewal, restore and operator usability remain to be demonstrated. These limits are why the readability rating is 4/5 rather than 5/5.
+
+## Historical assessment — 30 November 2026
+
+The following rubric, scores and executed checks are retained as historical evidence. Its 5/5 clarity rating is superseded by the review above.
+
 Reviewed 30 November 2026 against base revision `d16d431` plus this working tree. This is the author's assessment of the [deployment manual](deployment-manual.md) and [packaged workflow](../deploy/ubuntu/README.md) for Docker Engine on Ubuntu Server, with internal HTTPS at `ledgeros.forteresources.com`. The revised score is **95/100**, up from the previous 91/100. It measures the documented, tested deployment workflow, not acceptance of a particular live Ubuntu server.
 
 ## Rubric
