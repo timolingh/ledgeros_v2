@@ -1,7 +1,7 @@
 # LedgerOS Ubuntu Server Deployment Manual
 
 Docker Engine on Ubuntu Server with internal HTTPS access  
-Readability revision: 1 December 2026
+Fresh installation at `172.16.1.20`
 
 This manual explains how to install LedgerOS on an Ubuntu server, check it before use, and maintain it afterward. Users will open **https://ledgeros.forteresources.com/admin/** from approved internal networks. The application will not be available to the public internet.
 
@@ -9,7 +9,7 @@ You will first start LedgerOS so that only the server itself can reach it. After
 
 The person following this manual needs permission to administer the Ubuntu server. DNS, network, and certificate changes may require help from other administrators. Each relevant section identifies what to request from them.
 
-The reference platform is Ubuntu Server 24.04 LTS with Docker Engine, the Docker Compose plugin, and Docker's iptables firewall backend. Commands use a root administrator shell on that server unless a step explicitly says to use another device. They use full paths or the `dc` shortcut introduced below, so your current directory normally does not matter. Commands for a development checkout explicitly state their directory.
+The reference platform is Ubuntu Server 24.04 LTS with Docker Engine 28 or newer, the Docker Compose plugin, and a separately managed host Caddy service. Commands use a root administrator shell on that server unless a step explicitly says to use another device. They use full paths or the `dc` shortcut introduced below, so your current directory normally does not matter. Commands for a development checkout explicitly state their directory.
 
 This manual describes the packaged configuration in [deploy/ubuntu](../deploy/ubuntu/README.md). The repository's default Dockerfile and `docker-compose.yml` are for development. Use the installed server scripts for deployment.
 
@@ -21,7 +21,7 @@ Bookkeeping instructions are in the [user manual](user-manual.md). Review the [p
 2. [Prepare Ubuntu Server](#prepare-ubuntu-server)
 3. [Prepare the deployment files](#prepare-the-deployment-files)
 4. [Configure internal DNS and network access](#configure-internal-dns-and-network-access)
-5. [Obtain and maintain a trusted certificate](#obtain-and-maintain-a-trusted-certificate)
+5. [Configure shared Caddy and automatic TLS](#configure-shared-caddy-and-automatic-tls)
 6. [Build and initialize](#build-and-initialize)
 7. [Install boot services](#install-boot-services)
 8. [Validate before releasing access](#validate-before-releasing-access)
@@ -35,19 +35,19 @@ Bookkeeping instructions are in the [user manual](user-manual.md). Review the [p
 
 ### Record the installation details
 
-Fill in this worksheet before running setup. Ask the responsible administrator for any value you do not know. The example IP address and network range in this manual are illustrations; replace them with the recorded values.
+Fill in this worksheet before running setup. Ask the responsible administrator for any value you do not know. Use the VM address and record the approved LAN and VPN ranges for your site.
 
 | Detail | Record for this installation |
 |---|---|
 | Primary and backup operator | Names and contact details |
 | Server administrators | Named accounts with sudo and SSH access |
 | Ubuntu version and processor | Ubuntu release; amd64 or arm64 |
-| Server private IPv4 address | Assigned stable address; example: `192.168.50.20` |
-| Approved client network | One network range in CIDR notation; example: `192.168.50.0/24` |
+| Server private IPv4 address | Assigned stable address for the Ubuntu VM: `172.16.1.20` |
+| Approved client network | Approved LAN and VPN ranges in CIDR notation |
 | Management network | Devices or networks allowed to use SSH |
 | Internal DNS | Resolver address and administrator responsible |
-| Domain and certificate | Domain owner, DNS provider, certificate issuer, renewal owner and method |
-| Network restrictions | Firewall backend, upstream restriction and responsible network administrator |
+| Domain and certificate | Domain owner, public Google Cloud DNS project/zone, ACME contact and shared Caddy owner |
+| Network restrictions | Host firewall, upstream restrictions and responsible network administrator |
 | Release | Approved Git commit or release tag; tested image identifiers and Gunicorn version |
 | Backup storage | Protected destination on another device, encryption tool, retention and responsible operator |
 | Acceptable data loss (RPO) | Maximum time between recoverable transactions and a failure |
@@ -55,27 +55,31 @@ Fill in this worksheet before running setup. Ask the responsible administrator f
 | Accounting approval | Owner of the books; agreed currency, chart, periods and cutover plan |
 | Restart dependencies | Disk-unlock procedure, storage mounts and console access |
 
-CIDR notation describes a network range. For example, `192.168.50.0/24` includes addresses in the `192.168.50.x` network. Have the network administrator confirm the range; do not infer it from one device's address. The packaged firewall supports one approved client range. Multiple ranges require a reviewed alternative policy before access is enabled.
+CIDR notation describes a network range. For example, `192.168.50.0/24` includes addresses in the `192.168.50.x` network. Have the network administrator confirm the range; do not infer it from one device's address. Include the source addresses actually seen by the Ubuntu host for VPN clients.
 
 Confirm that the organization controls `forteresources.com` and can arrange internal DNS and a certificate for `ledgeros.forteresources.com`. Preserve the domain's existing website, email and other subdomains. This deployment does not require moving the public website or pointing public web traffic at the Ubuntu server.
 
-### Understand the three services
+### Understand the services
 
-| Service name used in commands | Purpose |
+| Service | Purpose |
 |---|---|
-| `edge` | Nginx: accepts HTTPS connections and serves images, stylesheets and other static files |
-| `web` | Gunicorn and Django: run the LedgerOS application |
-| `db` | PostgreSQL 16: stores accounting and application records |
+| Shared host Caddy | Listens on `172.16.1.20:443`, routes by hostname, and obtains and renews certificates |
+| `gateway` | Nginx serves collected static files and forwards application requests. Docker publishes it on `127.0.0.1:18080` |
+| `web` | Gunicorn runs Django on a private container network |
+| `db` | PostgreSQL 16 stores the books on a separate private container network |
 
 ```mermaid
 flowchart LR
-    C[Approved internal devices] -->|HTTPS port 443| N[Nginx: edge]
-    N -->|Private container network| W[LedgerOS: web]
-    W -->|Private database network| D[PostgreSQL: db]
-    D --> V[Persistent database volume]
+    U[Approved internal and VPN clients] -->|HTTPS| C[Caddy on Ubuntu]
+    C -->|DNS-01 TXT records| G[Google Cloud DNS]
+    C -->|127.0.0.1:18080| N[LedgerOS gateway]
+    N --> W[LedgerOS web]
+    W --> D[LedgerOS PostgreSQL]
+    C --> P[PropertyLedger]
+    C --> F[Future apps]
 ```
 
-Only `edge` accepts connections from client devices. The application and database ports are not published on the server. The database volume keeps records when a container is replaced, but it is not a backup. Anyone who can administer Docker or access its storage can obtain privileged access to the books.
+Caddy runs as a host systemd service under separate ownership. LedgerOS's setup scripts manage its three containers. PostgreSQL and Gunicorn have no published ports. The database volume preserves records across container replacement and still requires independent backups.
 
 ## Prepare Ubuntu Server
 
@@ -107,7 +111,7 @@ Install the host tools used by this manual:
 
 ```bash
 sudo apt-get update
-sudo apt-get install python3 git curl ca-certificates openssl dnsutils iptables util-linux coreutils
+sudo apt-get install python3 git curl ca-certificates openssl dnsutils util-linux coreutils
 sudo systemctl enable --now docker.service containerd.service
 sudo docker version
 sudo docker compose version
@@ -161,11 +165,10 @@ Record the commit printed by the final command. A message about a “detached HE
 
 ### Run setup
 
-Replace both example network values with those in your worksheet, then run:
+Run the LedgerOS installer from the Ubuntu root shell:
 
 ```bash
-python3 /srv/ledgeros/release/deploy/ubuntu/setup.py \
-  --lan-ip 192.168.50.20 --client-cidr 192.168.50.0/24
+python3 /srv/ledgeros/release/deploy/ubuntu/setup.py
 ```
 
 Expect installed-file messages followed by `Setup complete`. If setup reports an error, resolve it before continuing. It creates:
@@ -173,13 +176,13 @@ Expect installed-file messages followed by `Setup complete`. If setup reports an
 ```text
 /srv/ledgeros/
     release/       Repository checkout
-    ops/           Server configuration, scripts and certificate directory
+    ops/           Server configuration, scripts and LedgerOS Caddy site fragment
     backups/       Protected local backup staging
 ```
 
 Setup generates passwords and secret keys and installs the supplied server files. It does not install Docker, obtain certificates, apply database changes, alter the firewall or start services. Those actions follow in this manual.
 
-Rerunning setup preserves existing settings, secrets, certificates, backups and installed files. It creates missing files and rejects conflicting network inputs or unsafe destinations. It does not update existing files from newer templates. Do not delete `runtime.env` to fix a password problem: generating a new password does not change the password already stored in PostgreSQL.
+Rerunning setup preserves existing settings, secrets, backups and installed files. It creates missing files and rejects unsafe destinations. The installer expects a fresh Caddy-based installation. It does not update existing files from newer templates. Do not delete `runtime.env` to fix a password problem: generating a new password does not change the password already stored in PostgreSQL.
 
 Use `/srv/ledgeros` for this procedure. A custom installation root is possible with `--root`, but requires adapting all paths in this manual; the checkout must be at that root's `release` directory. Setup requires Linux and root privileges.
 
@@ -202,14 +205,12 @@ nano /srv/ledgeros/ops/runtime.env
 Each setting goes on its own line in the form `NAME=value`, without quotation marks. For example:
 
 ```text
-HTTPS_BIND_IP=127.0.0.1
+LEDGEROS_APP_IMAGE=ledgeros-server:initial
 ```
-
-Leave that setting at `127.0.0.1` for now. It limits access to the server itself while you prepare the installation. The network-access steps later in this manual explain when to change it.
 
 Keep the passwords and secret keys generated by setup. The [reference file](../deploy/ubuntu/runtime.env.example) explains the available settings; its placeholder passwords must not replace the generated values. Treat `runtime.env` as a configuration file: do not execute it or load it with `source` or `. /srv/ledgeros/ops/runtime.env`.
 
-Setup restricts access to these files automatically. Private directories are accessible only to root (`700`), and the environment file and TLS private key are readable and writable only by root (`600`). Selected application configuration and recovery files are readable by the container's application user, UID 10001 (`644`). Keep these permissions and root ownership. If a container cannot read a file, investigate that file's access rather than making the whole directory accessible. Anyone with Docker administrator access can read container secrets, so access to Docker must also remain restricted.
+Setup restricts access to these files automatically. Private directories are accessible only to root (`700`), and the environment file is readable and writable only by root (`600`). Selected application configuration and recovery files are readable by the container's application user, UID 10001 (`644`). Keep these permissions and root ownership. If a container cannot read a file, investigate that file's access rather than making the whole directory accessible. Anyone with Docker administrator access can read container secrets, so access to Docker must also remain restricted.
 
 #### Set up the `dc` command used in this manual
 
@@ -242,7 +243,7 @@ The installed files already configure the following protections. Review them bef
 
 | Control | What it does |
 |---|---|
-| HTTPS and secure cookies | Nginx accepts encrypted client traffic; Django redirects insecure requests and restricts cookies to HTTPS |
+| HTTPS and secure cookies | Caddy accepts encrypted client traffic; Django redirects insecure requests and restricts cookies to HTTPS |
 | Exact hostname | Django accepts `ledgeros.forteresources.com` as the application host |
 | Debugging disabled | Production responses do not expose Django debug pages |
 | Private database network | Clients cannot connect directly to PostgreSQL through a published port |
@@ -255,89 +256,151 @@ Django also sends a short HTTP Strict Transport Security (HSTS) policy, telling 
 
 **Database privilege limitation:** the initial PostgreSQL account is a database superuser and is used by the application and migrations. Record this in the security review. Separate application and migration accounts require additional provisioning and testing. Editing the password in `runtime.env` alone does not change an existing PostgreSQL account password. Application date handling continues to use UTC as specified by the application.
 
-**Integrations are disabled initially.** The generated integration secret does not enable a client. If integrations are required, follow the [integration specification](PRD.md#integration): configure a separate client and secret for each integration, grant only the required scopes/events, and omit `api_key_env`. Store the secrets in `runtime.env` and the client definitions in `/srv/ledgeros/ops/api_clients.yml`. Recreate `web` after changing its environment. Have the application owner review client configuration and retry behavior before enabling submissions.
+**Integrations are disabled initially.** The generated integration secret does not enable a client. If integrations are required, follow the [integration specification](PRD.md#integration): configure a separate client and secret for each integration, grant only the required scopes/events, and omit `api_key_env`. Store the secrets in `runtime.env` and the client definitions in `/srv/ledgeros/ops/api_clients.yml`. Recreate `web` after changing its environment, then recreate `gateway` so Nginx resolves the current web container. Have the application owner review client configuration and retry behavior before enabling submissions.
 
 ## Configure internal DNS and network access
 
-### Ask the DNS administrator to configure the name
+LedgerOS uses the same name for two different jobs. You can hand the first job to whoever manages office and VPN DNS and the second to whoever manages the public domain.
 
-Request an internal DNS answer mapping `ledgeros.forteresources.com` to the server's assigned private IPv4 address. An IPv4 DNS answer is called an **A record**. Approved devices must use the resolver that provides that answer.
+| Who uses it | What DNS does |
+|---|---|
+| Someone opening LedgerOS from the LAN or VPN | Internal DNS tells their device that `ledgeros.forteresources.com` is at `172.16.1.20`. An **A record** is a name paired with an IPv4 address. |
+| The organization issuing the HTTPS certificate | Public Google Cloud DNS shows a temporary piece of text that proves control of the name. Caddy adds and removes this **TXT record** automatically. The certificate issuer reads the TXT record over public DNS. It can issue the certificate while LedgerOS stays private. |
 
-Ask the administrator to preserve existing public email, verification and other application records. A new internal zone can accidentally hide those records if it is incomplete. Agree how IPv6 will be handled: this deployment publishes IPv4 only, so an **AAAA record** (an IPv6 answer) must not direct users to a different or unprotected service.
+Office and VPN devices connect directly to the Ubuntu VM. Google Cloud DNS is used for the certificate check. [How DNS certificate validation works](https://letsencrypt.org/docs/challenge-types/#dns-01-challenge)
 
-On a second approved client device with `dig` installed, run:
+### Step 1. Set up the address users will open
+
+Send the office or VPN DNS administrator this request:
+
+> Make `ledgeros.forteresources.com` resolve to `172.16.1.20` on the office LAN and VPN. This is an internal A record. Please confirm which DNS resolver devices should use and keep all other `forteresources.com` names working, including mail and the public website. The LedgerOS VM uses IPv4 only.
+
+Make the change in the DNS service that office and VPN devices use. Keep the server's private address in internal DNS. The public Google Cloud DNS step below is for the temporary certificate TXT record.
+
+**Check from a client device.** Run these commands once on the LAN and once from a device using the VPN. Run them on the client, since it may use different DNS settings from Ubuntu.
 
 ```bash
 dig +short A ledgeros.forteresources.com
 dig +short AAAA ledgeros.forteresources.com
 ```
 
-The first command must return the assigned private IPv4 address. The second should return no address for this IPv4-only installation unless the network team has documented another reviewed design. If the browser goes somewhere else, check browser secure-DNS settings, VPN DNS policies and cached answers. A temporary hosts-file entry can help diagnose DNS but is not the permanent client configuration.
+The first command should print `172.16.1.20`. The second checks for an IPv6 address and should return nothing for this installation. If the results differ, share the output and the network you tested from with the DNS administrator. If the command works but the browser goes elsewhere, have the administrator check whether the browser's Secure DNS setting bypasses the office or VPN resolver. You can check the address now, even though the web page will only work later.
 
-Do not change public web routing to provide internal access. The bare name `forteresources.com` and other application subdomains are not LedgerOS aliases.
+### Step 2. Agree who can reach the server
 
-### Ask the network administrator to restrict access
+Ask the network administrator to apply these rules at the Ubuntu firewall and, where the traffic passes through one, the router or network firewall. Give them the approved LAN and VPN ranges from the installation worksheet. A DNS record gives clients an address. The firewall controls which clients can connect to it.
 
-Agree and record these rules before allowing client connections:
-
-| Destination | Required access |
+| Traffic | Rule |
 |---|---|
-| Server TCP port 443: HTTPS | Approved internal clients and integration hosts only |
-| Server TCP port 80: HTTP | Closed |
-| Server TCP ports 8000 and 5432: application/database | No client access; no published container ports |
-| SSH administration | Approved management devices or networks only |
-| Outbound certificate/DNS services | Access required by the chosen renewal process |
+| HTTPS to `172.16.1.20`, TCP port 443 | Allow the approved LAN and VPN ranges, including authorized integration hosts. Deny other sources, including guests and unapproved devices on the same LAN. |
+| SSH administration | Keep the existing rule for approved management devices. |
+| Plain HTTP (80), backend (18080), Caddy administration (2019), Gunicorn (8000), and PostgreSQL (5432) | Block access from other devices. |
+| Ubuntu to the certificate issuer and Google Cloud DNS API | Allow outgoing HTTPS (TCP 443). |
+| Ubuntu to the DNS resolvers used to check the public TXT record | The supplied Caddy site uses `8.8.8.8` and `8.8.4.4`. Allow outgoing DNS (UDP and TCP 53) to those addresses. If your network blocks them, ask the Caddy administrator to use the organization's resolver that can see the public DNS records. |
 
-Keep public port forwarding, UPnP mappings, public tunnels and other public publishing disabled for LedgerOS. The network team must provide an **upstream access control list (ACL)**: a restriction on the router or network firewall that permits the approved client range and denies other paths. That restriction must remain effective while Docker or Ubuntu restarts.
+Keep internet port forwarding and public tunnels disabled for LedgerOS. Leave Docker bridge networking at its default, with direct routing disabled, so only the Ubuntu host can use the published loopback backend. Docker Engine 28 or later is required for the loopback setup. [Docker loopback publishing](https://docs.docker.com/engine/network/port-publishing/)
 
-A host UFW rule by itself is insufficient because Docker-published traffic can bypass its normal input rules. The packaged firewall script adds a Docker-specific restriction for the recorded server address, client range and port 443. Repeated runs do not add duplicate rules or erase unrelated rules.
+**Before continuing**, confirm the firewall rules are in place and SSH still works from a management device. You will test access from allowed and denied networks after Caddy is running.
 
-The script supports Docker's iptables backend and one client range. Multiple ranges, Docker's native nftables backend, direct routing, or host networking need a reviewed equivalent policy before proceeding. Ubuntu's `iptables-nft` command interface is different from Docker's native nftables backend. The network administrator can consult [Docker's firewall documentation](https://docs.docker.com/engine/network/firewall-iptables/).
+## Configure shared Caddy and automatic TLS
 
-For now, leave `HTTPS_BIND_IP=127.0.0.1` in `/srv/ledgeros/ops/runtime.env`. Only the server can then reach HTTPS. You will install the firewall service after initial startup and enable the private address during validation.
+Caddy is the HTTPS service on the Ubuntu host. When someone opens the LedgerOS URL, Caddy forwards the request to the LedgerOS gateway at `127.0.0.1:18080`, an address reachable only on that host. The shared Caddy service can also handle other apps using their own names and site files.
 
-## Obtain and maintain a trusted certificate
+Prepare Caddy in steps 3–6. The site goes live in [step 7](#step-7-activate-the-ledgeros-site-in-shared-caddy), after LedgerOS passes its [local backend check](#start-and-test-the-loopback-backend).
 
-### Arrange certificate issuance
+### Step 3. Get the Google Cloud DNS project ID and credential
 
-Ask the certificate administrator for a certificate and matching private key for **`ledgeros.forteresources.com`**. The certificate must list that name in its Subject Alternative Name (SAN) field. Users must connect using the name; connecting to the IP address does not satisfy this requirement.
+Send the public domain or Google Cloud administrator this request:
 
-Choose one route with that administrator:
+> Caddy needs to manage certificate validation for `ledgeros.forteresources.com`. Please confirm which public Google Cloud DNS zone answers for `_acme-challenge.ledgeros.forteresources.com` and send me the project **ID** that owns that zone. Enable the Cloud DNS API in that project. Provide an approved dedicated service-account credential for Caddy through our secure transfer method. It needs to find the zone and create and remove the certificate TXT records. Limit its permissions to the required zone and API operations as far as Google Cloud allows.
 
-| Route | What the administrator must arrange |
-|---|---|
-| Publicly trusted certificate | Automated DNS-01 validation using the approved ACME client and DNS-provider integration. This proves control through public DNS TXT records; the server itself can remain private. Do not open public ports 80 or 443 for issuance. |
-| Organizational certificate authority (CA) | Issue the certificate and install the organization's trusted root/intermediate certificates on every supported browser and integration runtime. An untrusted self-signed server certificate is insufficient. |
+A **zone** is the collection of DNS records for a domain or a delegated part of it. The administrator should confirm that public DNS lookups reach the Google Cloud zone they name. Creating a zone in the console alone does not make it answer public queries. If another service currently answers for the challenge name, have the domain administrator resolve that before proceeding. Preserve the public website and mail records. Caddy creates the temporary TXT record at issuance and renewal, so an empty TXT lookup before Caddy runs is expected for a new name. [Google Cloud DNS permissions](https://docs.cloud.google.com/dns/docs/access-control) · [DNS validation and delegation](https://letsencrypt.org/docs/challenge-types/#dns-01-challenge)
 
-Certificate issuance and renewal commands depend on the chosen provider. Record the exact provider procedure and renewal owner in the handoff before acceptance. Use narrowly scoped DNS credentials and preserve unrelated DNS records. See [Let's Encrypt challenge types](https://letsencrypt.org/docs/challenge-types/) for DNS validation background.
+**Before continuing**, have the confirmed zone, project ID, and approved credential file available. Use the project ID for the zone even if the service account was created in a different project.
 
-### Install the certificate files
+### Step 4. Install Caddy with Google Cloud DNS support
 
-The administrator must supply a PEM certificate chain and an unencrypted PEM private key. Keep the key protected; unattended Nginx startup cannot prompt for its password.
+If the Ubuntu host already has a shared Caddy service, have its owner run the module check below first. If the module is present, keep the existing binary and proceed to step 5.
 
-In the Ubuntu root shell, replace the two source paths below with the actual supplied files:
+For a fresh Caddy service, follow the official **Debian, Ubuntu, Raspbian** installation instructions to set up the package and systemd service. The package may start its default service immediately, so complete the firewall step first. On a VPS shared with other apps, coordinate any restart with their owners. [Official Caddy installation instructions](https://caddyserver.com/docs/install#debian-ubuntu-raspbian)
+
+The standard binary needs the Google Cloud DNS add-on. On the Caddy download page, select Linux and the Ubuntu VM's architecture. Use `uname -m` on Ubuntu to check. Choose amd64 for `x86_64` or arm64 for `aarch64`. Select `github.com/caddy-dns/googleclouddns` in the add-on list, then download the reviewed binary. Follow Caddy's **Package support files for custom builds** procedure to register that binary with the installed package. Save the restart for step 7 once the site is ready. If your team builds its own binaries, use its approved pinned Caddy and module versions. [Caddy download](https://caddyserver.com/download) · [Install a custom build on Ubuntu](https://caddyserver.com/docs/build#package-support-files-for-custom-builds-for-debianubunturaspbian)
+
+**Check on Ubuntu.**
 
 ```bash
-install -o root -g root -m 0644 /path/to/supplied-fullchain.pem /srv/ledgeros/ops/tls/fullchain.pem
-install -o root -g root -m 0600 /path/to/supplied-private-key.pem /srv/ledgeros/ops/tls/privkey.pem
+/usr/bin/caddy version
+/usr/bin/caddy list-modules | grep -Fx dns.providers.googleclouddns
 ```
 
-The destination directory was created by setup and must remain accessible only to root. Do not commit the key, DNS credentials or ACME account credentials to Git. Copy the complete files into this directory; symlinks pointing outside it will not work inside the container.
+The second command should print `dns.providers.googleclouddns`. If it prints nothing, the system path is still using a build without the add-on. Resolve that before editing the site configuration. Record the version and the source of the installed binary.
 
-The preflight check in the next section checks the certificate name, dates, matching key and file permissions. Browser and integration trust must also be tested from their own devices.
+### Step 5. Give Caddy the DNS credential
 
-### Arrange and test renewal
-
-Assign a renewal owner, automate the provider procedure, and monitor expiry daily with at least 14 days' warning. Run the provider's renewal rehearsal before acceptance.
-
-After the application is running, each renewal must install the matching chain/key at the paths above, preserve permissions, then run on Ubuntu:
+Run the following on Ubuntu in the root shell. Replace the source path with the securely transferred credential file. The command installs it where the Caddy service can read it.
 
 ```bash
-dc exec -T edge nginx -t
-dc exec -T edge nginx -s reload
+install -o root -g caddy -m 0640 /path/to/approved-credential.json /etc/caddy/google-cloud-dns.json
+runuser -u caddy -- test -r /etc/caddy/google-cloud-dns.json
 ```
 
-Run the reload only if the configuration test succeeds. Expect a successful configuration test and reload without errors. Check from a client that the newly served certificate has the expected expiry and trusted chain. Replacing files without reloading Nginx does not update the certificate used by existing workers. The `dc` shortcut is defined in [Configuration and command convention](#configuration-and-command-convention).
+Continue when the second command exits successfully. Keep this credential in the Caddy service configuration and out of the repository and LedgerOS containers. If the shared proxy already has a suitable credential, use its approved path and confirm the service can read it. [Credential formats supported by the module](https://github.com/libdns/googleclouddns#authenticating)
+
+Create or edit `/etc/caddy/cloud-dns.env` as root. Replace `YOUR_DNS_PROJECT_ID` with the project ID from step 3. Set the credential path to the file Caddy will read.
+
+```dotenv
+GCP_PROJECT=YOUR_DNS_PROJECT_ID
+GOOGLE_APPLICATION_CREDENTIALS=/etc/caddy/google-cloud-dns.json
+```
+
+```bash
+chown root:root /etc/caddy/cloud-dns.env
+chmod 0600 /etc/caddy/cloud-dns.env
+systemctl edit caddy
+```
+
+In the editor opened by `systemctl edit caddy`, add these settings above the divider that marks the reference unit. If a shared service already has a settings file, preserve its existing entries and have its owner merge these changes.
+
+```ini
+[Unit]
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+EnvironmentFile=/etc/caddy/cloud-dns.env
+```
+
+This tells systemd where to load the project ID and credential path. It also asks Ubuntu to wait for the network on boot, so the private address can be ready when Caddy starts. [Caddy service environment settings](https://caddyserver.com/docs/running#environment-variables)
+
+**Check the saved settings.** Run `systemctl cat caddy.service` and confirm it lists `EnvironmentFile=/etc/caddy/cloud-dns.env`. This displays the file reference. Keep the credential contents private.
+
+### Step 6. Add the LedgerOS site to Caddy
+
+Run these commands on Ubuntu after running the LedgerOS installer. They copy the supplied site file into Caddy's configuration directory.
+
+```bash
+install -d -o root -g caddy -m 0750 /etc/caddy/sites
+install -o root -g caddy -m 0640 /srv/ledgeros/ops/ledgeros.caddy /etc/caddy/sites/ledgeros.caddy
+```
+
+For a new Caddy service that will serve internal apps, open `/etc/caddy/Caddyfile` and use the configuration below. Replace the example email with a monitored address for the Caddy administrator. If Caddy already serves other apps, preserve their entries and ask the service owner to merge these settings. Caddy uses one global settings block at the top. The `import` line goes below that block so Caddy loads each site file.
+
+```caddyfile
+{
+	email ops@example.com
+	default_bind 172.16.1.20
+	auto_https disable_redirects
+	servers {
+		protocols h1 h2
+	}
+}
+
+import sites/*.caddy
+```
+
+`default_bind` tells Caddy to listen on the VM's private IPv4 address. `disable_redirects` keeps it from opening port 80 for HTTP redirects while leaving automatic certificates enabled. The `protocols` setting uses TCP for HTTPS. Keep Caddy's administration port at its local-only default. The supplied LedgerOS site file contains the exact hostname, DNS settings and address of the LedgerOS backend. [Caddy listener and HTTPS settings](https://caddyserver.com/docs/caddyfile/options)
+
+**Before activation**, confirm the main file imports the LedgerOS site and then continue to Build and initialize. The next Caddy action is step 7 after the backend is ready.
 
 ## Build and initialize
 
@@ -351,13 +414,13 @@ In the Ubuntu root shell, run:
 python3 /srv/ledgeros/ops/preflight.py
 ```
 
-Continue only when it prints `Preflight passed` and exits successfully. It checks permissions, configuration, the certificate/key, at least seven days until certificate expiry, the Linux Docker daemon and Compose syntax. Resolve reported errors and rerun it. Review any notices about pinning images to their exact digests.
+Continue only when it prints `Preflight passed` and exits successfully. It checks file permissions, runtime configuration, Linux Docker Engine 28 or newer, and Compose syntax. Resolve reported errors and rerun it. Review any notices about pinning images to their exact digests.
 
-The `--config-only` option skips TLS and Docker checks; it does not replace this full check. Preflight also does not prove client trust, firewall denial, applied migrations or accounting correctness.
+The `--config-only` option skips Docker checks. Verify shared Caddy and client trust separately during acceptance.
 
 ### Build the application and start the database
 
-Keep `HTTPS_BIND_IP=127.0.0.1`. Run commands individually. If a command fails, stop and investigate before running the next one.
+Run commands individually. If a command fails, stop and investigate before running the next one.
 
 ```bash
 dc config --quiet
@@ -401,93 +464,99 @@ The first command collects the Admin stylesheets and other static files into a s
 
 Current API authorization is broader than Admin model permissions. Review the PRD's access limitation before granting nonstaff access. Internal networking does not replace user authentication.
 
-### Start the application and HTTPS service
+### Start and test the loopback backend
 
 ```bash
-dc up -d web
-dc run --rm --no-deps edge nginx -t
-dc up -d edge
+dc up -d --wait web
+dc run --rm --no-deps gateway nginx -t
+dc up -d gateway
 dc ps
+dc port gateway 8080
 ```
 
-Continue only when Nginx reports a successful configuration test, `db` and `web` are healthy, and `edge` is running. Inspect failures with `dc logs --tail 100 edge web db`.
+Require a successful Nginx configuration test, healthy `db` and `web`, and a running `gateway`. The last command must report `127.0.0.1:18080`. Inspect failures with `dc logs --tail 100 gateway web db`.
 
-### Verify the settings and local HTTPS response
-
-Run the following command as written. It checks selected production settings without printing secrets:
+Check the application settings without printing credentials:
 
 ```bash
 dc run --rm web python manage.py shell -c 'from django.conf import settings as s; assert not s.DEBUG; assert s.ALLOWED_HOSTS == ["ledgeros.forteresources.com"]; assert s.SESSION_COOKIE_SECURE and s.CSRF_COOKIE_SECURE; assert s.SECURE_SSL_REDIRECT; assert s.STATIC_ROOT == "/staticfiles"; print("Deployment settings verified")'
 ```
 
-Expect `Deployment settings verified`. A failed assertion means the active settings need investigation.
-
-Then check HTTPS from the Ubuntu server itself:
+Then have the Ubuntu root shell test the gateway directly with the headers that Caddy sends:
 
 ```bash
-curl --fail --show-error --resolve ledgeros.forteresources.com:443:127.0.0.1 https://ledgeros.forteresources.com/api/v1/health/
+curl --fail --show-error -H 'Host: ledgeros.forteresources.com' -H 'X-Forwarded-Proto: https' http://127.0.0.1:18080/api/v1/health/
 ```
 
-Expect a response containing `{"status":"ok"}` without a certificate error. `--resolve` directs this request to the server's local address while preserving the hostname and certificate checks. If using an organizational CA, install its approved trust bundle or add `--cacert /path/to/approved-ca-bundle.pem` with the actual path. Do not use `-k` to bypass trust verification.
+Expect `{"status":"ok"}`. This validates the backend; test trusted HTTPS and the network path through Caddy after installing boot services.
 
-Have the accountant approve the chart, periods, currency and cutover plan before real postings. Use a separate staging environment for test journals, browser saves and integration retries. Run `scripts/check.sh` from a separate development checkout with its development Compose environment, never against the production database.
+Have the accountant approve the chart, periods, currency and cutover plan before posting. Run repository checks and test journals in a separate development or staging stack.
 
 ## Install boot services
 
-Complete this section after successful local initialization and before enabling internal client access. These services make Ubuntu start the firewall restriction and LedgerOS at boot.
-
-### Install and start the services
-
-In the Ubuntu root shell:
+In the Ubuntu root shell, install and start the LedgerOS service:
 
 ```bash
 python3 /srv/ledgeros/release/deploy/ubuntu/setup.py --install-systemd
 systemd-analyze verify /etc/systemd/system/ledgeros*.service /etc/systemd/system/ledgeros*.timer
 systemctl daemon-reload
-systemctl enable --now ledgeros-firewall.service ledgeros.service
-systemctl status ledgeros-firewall.service ledgeros.service --no-pager
-journalctl -u ledgeros.service -u ledgeros-firewall.service -n 100 --no-pager
+systemctl enable --now ledgeros.service
+systemctl status ledgeros.service --no-pager
 ```
 
-Run each command separately and resolve errors before continuing. Setup copies missing service files into `/etc/systemd/system`; it preserves existing files. `daemon-reload` tells Ubuntu to read them. `enable --now` starts the services and arranges startup at boot.
-
-Expect both services to report `active (exited)`. This is normal: each runs its startup task and then leaves the containers running. It does not prove continued application health; also check `dc ps` and HTTPS.
-
-The application service starts existing images and waits for readiness. It never builds or pulls images or applies migrations at boot. It requires Docker and the firewall service. If the server has separately mounted data or special network startup requirements, have its administrator configure the required mount and network-online dependencies before the reboot test.
-
-### Verify the firewall restriction
-
-```bash
-iptables -w -S DOCKER-USER
-```
-
-Have the network administrator verify that the output contains the intended rule dropping port-443 traffic to the server's private address from sources outside the approved client range. The rule uses connection-tracking fields describing the connection's original destination. Do not remove other rules. If the chain is absent or the rule is wrong, stop and resolve the Docker backend/configuration before enabling clients.
-
-The upstream network restriction must remain active while Docker recreates firewall chains during restart. Do not disable Docker firewall management to make connections work.
+Expect `ledgeros.service` to report `active (exited)`. The unit starts the existing LedgerOS images and waits for readiness. It does not build, pull, or migrate at boot.
 
 ## Validate before releasing access
 
-### Enable approved internal clients
+### Step 7. Activate the LedgerOS site in shared Caddy
 
-On Ubuntu, confirm the firewall service and upstream restriction are in place. Then:
+Run these commands on Ubuntu in the root shell after the [local backend check](#start-and-test-the-loopback-backend) passes. The first command makes systemd reread the service settings. The second checks the Caddyfile with the same user and DNS settings the service will use.
 
-1. Open `/srv/ledgeros/ops/runtime.env` with your root editor.
-2. Change `HTTPS_BIND_IP=127.0.0.1` to the server's assigned private IPv4 address. It must match `LEDGEROS_LAN_IP` and an address present on the server. Do not use `0.0.0.0`.
-3. Save the file and run:
+```bash
+systemctl daemon-reload
+systemd-run --wait --pipe --collect --property=User=caddy \
+  --property=EnvironmentFile=/etc/caddy/cloud-dns.env \
+  /usr/bin/caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+```
 
-   ```bash
-   dc config --quiet
-   dc up -d --force-recreate edge
-   dc port edge 443
-   ```
+Continue when the validation command reports success. If it reports an unknown DNS provider, check the binary in step 4. If it reports a missing project or credential file, check the settings in step 5. Validation checks the configuration. The certificate test below confirms that issuance succeeded and that Caddy can reach LedgerOS.
 
-The final command must show the assigned private address and port 443, not `0.0.0.0` or `[::]`. Recreating the container applies the changed port mapping; a simple restart does not.
+Enable Caddy to start automatically after an Ubuntu reboot:
 
-Immediately test both permitted and denied access below. If an unintended network can reach the service, set `HTTPS_BIND_IP` back to `127.0.0.1` and recreate `edge` again while investigating.
+```bash
+systemctl enable caddy.service
+```
+
+Then apply the configuration using the one command that matches the current service:
+
+| Current state | Run on Ubuntu |
+|---|---|
+| Caddy is stopped | `systemctl start caddy.service` |
+| Caddy is running and you changed only the site configuration | `systemctl reload caddy.service` |
+| Caddy is running and you changed the binary or service environment | `systemctl restart caddy.service` during the agreed maintenance window for the shared proxy |
+
+Check the service and its recent logs:
+
+```bash
+systemctl is-active caddy.service
+journalctl -u caddy.service -n 100 --no-pager
+```
+
+Expect `active`. A running service may still be waiting for the certificate issuer to see the TXT record. If the log reports a DNS permission error, send the error to the Google Cloud administrator. If it reports a TXT lookup timeout, have the Caddy and domain administrators check public DNS and outgoing traffic from Ubuntu. A missing TXT record after successful issuance is normal because Caddy removes the temporary record.
+
+**Check HTTPS from Ubuntu.** This command gives curl the VM's address directly. It still checks that Caddy presents a trusted certificate for `ledgeros.forteresources.com`.
+
+```bash
+curl --fail --show-error --resolve ledgeros.forteresources.com:443:172.16.1.20 https://ledgeros.forteresources.com/api/v1/health/
+```
+
+Expect `{"status":"ok"}`. A certificate error points to HTTPS or certificate issuance. An HTTP 502 means Caddy is answering but the backend needs attention. Repeat the [local backend check](#start-and-test-the-loopback-backend) and review Caddy and gateway logs.
+
+Run `ss -lntp` on Ubuntu and confirm that Caddy listens on `172.16.1.20:443`. Run `dc port gateway 8080` to confirm the backend is still on `127.0.0.1:18080`. Then test through normal DNS from a client device.
 
 ### Check from an approved client device
 
-Use a second approved internal device with normal DNS and certificate trust:
+Run these checks from an approved LAN device, then repeat them from an approved VPN device. These commands use each device's normal DNS and certificate trust settings.
 
 ```bash
 curl --fail --show-error https://ledgeros.forteresources.com/api/v1/health/
@@ -495,13 +564,13 @@ curl --head https://ledgeros.forteresources.com/admin/login/
 curl --head https://ledgeros.forteresources.com/static/admin/css/base.css
 ```
 
-Expect health status `ok`, HTTP 200 for the login page and HTTP 200 for the stylesheet. An organizational CA may require its approved trust bundle with `--cacert`. Do not bypass trust using `curl -k`.
+Expect health status `ok`, HTTP 200 for the login page and HTTP 200 for the stylesheet. For this setup, the certificate should validate using the device's normal trust settings. Stop and investigate if curl or the browser reports a certificate error.
 
-Open the Admin URL in a supported browser. Confirm that login works, the page is styled correctly, and logout works. Browser trust and integration-runtime trust must both be checked; they can use different certificate stores.
+Open the Admin URL in a browser. Confirm that login works, the page is styled correctly, and logout works. If the Ubuntu HTTPS check passed but the client cannot connect, repeat the DNS check in step 1. If the address is correct, have the network administrator check the client's access to TCP 443. If an integration uses LedgerOS, verify certificate trust from that integration as well.
 
 ### Check denied paths and restart behavior
 
-Ask the network team to test port 443 from guest networks, disallowed VPN paths and outside the organization. Those connections must fail. From remote clients, ports 80, 8000 and 5432 must also be unavailable. Include IPv6 checks to rule out an unintended path. Use the network team's approved port-check tools and record the results.
+Ask the network team to test port 443 from guest networks, disallowed VPN paths and outside the organization. Those connections must fail. From remote clients, ports 80, 18080, 2019, 8000 and 5432 must also be unavailable. Include IPv6 checks to rule out an unintended path. Use the network team's approved port-check tools and record the results.
 
 On Ubuntu, inspect listeners and the running containers:
 
@@ -516,11 +585,11 @@ During a planned acceptance window, pause test users/integrations and backups us
 
 ```bash
 systemctl restart docker.service
-systemctl status ledgeros-firewall.service ledgeros.service --no-pager
+systemctl status ledgeros.service caddy.service --no-pager
 dc ps
 ```
 
-Repeat the approved-client HTTPS checks and have the network team repeat denied-network checks. Stop and investigate if service or restrictions do not recover.
+Repeat the approved-client HTTPS checks and have the network team repeat denied-network checks. Before release, confirm from an approved client that a supplied `X-Forwarded-Proto: http` header does not cause a redirect or failure on an HTTPS health request. This checks that Caddy replaces client-supplied forwarding headers. Stop and investigate if service or restrictions do not recover.
 
 Then, with console/disk-unlock access available, reboot Ubuntu:
 
@@ -536,7 +605,7 @@ Your SSH session will disconnect. Complete any required disk unlock, reconnect, 
 |---|---|
 | DNS | Assigned private IPv4 returned from each supported network; no unintended IPv6 answer |
 | HTTPS | Browser and integration validate the exact name, chain and expiry without exceptions |
-| Network | Approved clients reach 443; denied networks cannot; ports 80, 8000 and 5432 unavailable remotely |
+| Network | Approved clients reach 443; denied networks cannot; ports 80, 18080, 2019, 8000 and 5432 unavailable remotely |
 | Production settings | Settings verification message; `server_settings` active; debug disabled |
 | Browser workflow | Login, readable Admin assets, logout; secure cookies and protected save tested in staging |
 | Proxy behavior | No redirect loop; forwarded-header handling reviewed/tested without bypassing HTTPS |
@@ -557,11 +626,11 @@ After reconnecting, enter the root shell and redefine `dc` as described earlier.
 
 ```bash
 dc ps
-dc logs --tail 100 edge web db
+dc logs --tail 100 gateway web db
 dc exec -T db sh -c 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
 ```
 
-Expect healthy `db` and `web`, a running `edge`, and PostgreSQL accepting connections. Investigate repeated errors or container exits. A container healthcheck alone does not restart an unhealthy process.
+Expect healthy `db` and `web`, a running `gateway`, and PostgreSQL accepting connections. Investigate repeated errors or container exits. A container healthcheck alone does not restart an unhealthy process.
 
 ### Assign monitoring and response
 
@@ -573,7 +642,7 @@ Expect healthy `db` and `web`, a running `edge`, and PostgreSQL accepting connec
 | Disk space: server, Docker storage and backup staging | Daily, using an agreed alert threshold | Increase capacity or remove approved disposable files; preserve accounting volumes |
 | Restore rehearsal | Before first use, after recovery changes, then at least quarterly | Repair failed procedures and repeat before relying on the backup |
 
-Use monitoring on another host so that a powered-off server is detected. Record the monitoring jobs, time zone, recipients and escalation contacts. Detect missing runs as well as explicit failures. Approve the schedules against the acceptable data loss and downtime in the worksheet.
+Have the shared Caddy administrator check that renewal succeeds in staging and monitor the certificate served to clients. Keep Caddy's configuration, DNS credential and persistent certificate data in its protected recovery set. Use monitoring on another host so that a powered-off server is detected. Record the monitoring jobs, time zone, recipients and escalation contacts. Detect missing runs as well as explicit failures. Approve the schedules against the acceptable data loss and downtime in the worksheet.
 
 Plan Ubuntu, kernel, Docker and container upgrades in maintenance windows. Do not automatically pull or deploy application image tags. After maintenance, check HTTPS, denied-network behavior and backup scheduling.
 
@@ -643,8 +712,8 @@ The local backup script captures the whole PostgreSQL database, including accoun
 
 Also retain a protected recovery set containing:
 
-- `/srv/ledgeros/ops`, including settings, secrets, certificates and installed service templates.
-- Certificate renewal configuration and credentials from their actual provider-managed locations.
+- `/srv/ledgeros/ops`, including settings, secrets and installed service templates.
+- Shared Caddy configuration, persistent certificate storage and Google Cloud DNS credential recovery details from the proxy administrator.
 - The source commit, exact application image, base-image identifiers and installed Python package list.
 - Site-specific systemd overrides, network rules, DNS details and disk-unlock instructions.
 - Backup checksums, checkpoint comparisons and reconciliation records.
@@ -685,7 +754,7 @@ umask 077
 LEDGEROS_CHECKPOINT_DIR="$(mktemp -d /srv/ledgeros/backups/checkpoint-XXXXXXXX)"
 export LEDGEROS_CHECKPOINT_DIR
 printf '%s\n' "$LEDGEROS_CHECKPOINT_DIR"
-dc stop edge web
+dc stop gateway web
 ```
 
 Take a snapshot, make the backup, and take a second snapshot. Run each command separately and stop if it fails:
@@ -711,7 +780,7 @@ Keep writes paused if the next action is an upgrade or recovery operation. For a
 
 ### Restore drill into an isolated project
 
-This rehearsal uses separate containers, networks and database storage. It must not overwrite production. Use the source release, application image, settings and PostgreSQL 16 version matching the selected backup. Never start `edge` or integrations in the drill; its normal port would conflict with the real service.
+This rehearsal uses separate containers, networks and database storage. It must not overwrite production. Use the source release, application image, settings and PostgreSQL 16 version matching the selected backup. Never start `gateway` or integrations in the drill; the loopback port is reserved for the real service.
 
 In the Ubuntu root shell, set `LEDGEROS_BACKUP_FILE` to the selected completed dump. Also set `LEDGEROS_CHECKPOINT_DIR` to its matching checkpoint directory if resuming in a new shell. For example, replace the directory name below with the recorded one:
 
@@ -772,7 +841,7 @@ An actual incident needs the operator and accountant to agree the recovery point
 1. Stop integrations and user writes. Pause backup scheduling. Preserve the failing database, volumes and logs for investigation.
 2. Select a verified backup and matching image/configuration. Record its timestamp and the transactions that may be missing.
 3. Restore into a fresh recovery environment using the isolated procedure above. Verify data, migration state, account access and accounting totals before replacing service.
-4. On a replacement server, securely recover secrets, certificate and renewal configuration. Install the documented firewall, boot services and backup schedule. Confirm private addressing and DNS. The drill procedure deliberately omits the HTTPS service; a replacement service must complete the normal HTTPS and network validation before cutover.
+4. On a replacement server, securely recover secrets, certificate and renewal configuration. Restore the shared Caddy configuration and certificates, then configure the host firewall, boot services and backup schedule. Confirm private addressing and DNS. The drill procedure starts only its isolated database and one-off Web checks; a replacement service must complete the normal HTTPS and network validation before cutover.
 5. Obtain the designated operator/accountant's cutover approval. Switch the intended DNS/address routing if necessary and verify the recovered service from approved and denied networks.
 6. Reconcile source-system submissions after the restored checkpoint. Older request records may omit operations that succeeded later. The accountant must identify missing operations and preserve original identities where appropriate; do not replay all submissions blindly.
 7. Reopen access, resume integrations and backup scheduling, and record actual downtime, data loss, reconciliation and follow-up work.
@@ -781,37 +850,7 @@ Never restore over the only live database copy or remove volumes as an explorato
 
 ## Upgrade and roll back
 
-### Update an existing installation's hostname
-
-This subsection applies only to installations that previously used the bare name `forteresources.com`. New installations already use `ledgeros.forteresources.com`. Rerunning setup preserves installed files and will not change the old hostname automatically.
-
-1. Arrange internal DNS, a certificate for the exact new name and its renewal procedure.
-2. Retain the existing protected recovery set. Schedule downtime, pause users/integrations and backups, and capture a verified checkpoint. Keep the database running and `edge`/`web` stopped.
-3. Compare these installed files with their matching templates under `/srv/ledgeros/release/deploy/ubuntu/templates/`. Apply the new hostname while preserving site-specific edits and rendered absolute paths:
-
-   | Installed file under `/srv/ledgeros/ops/` | References to update |
-   |---|---|
-   | `nginx.conf` | Server name and allowed Host checks |
-   | `server_settings.py` | Allowed host and trusted CSRF origin |
-   | `compose.server.yml` | Hostname in the web healthcheck |
-   | `preflight.py` | Required certificate SAN |
-
-4. Install the new certificate/key using the certificate procedure. Keep `runtime.env`, secrets and database volumes intact.
-5. Run these checks and recreate the services:
-
-   ```bash
-   python3 /srv/ledgeros/ops/preflight.py
-   dc run --rm web python manage.py check
-   dc up -d --no-build --pull never --force-recreate --wait web
-   dc run --rm --no-deps edge nginx -t
-   dc up -d --no-build --pull never --force-recreate edge
-   dc ps
-   ```
-
-6. Require healthy `db`/`web` and running `edge`. Repeat settings, HTTPS, browser assets and permitted/denied-network checks using the new name. Update integration URLs, bookmarks and monitoring. Users should expect to log in again; the old hostname is no longer an alias.
-7. Restore the systemd service state as described after an application upgrade below. Resume users/integrations and backups only after validation. Retain the updated recovery set.
-
-This hostname change requires neither a database migration nor an application image rebuild.
+Shared Caddy has its own release and reload procedure. If the LedgerOS site fragment changes, have the proxy administrator merge, validate and reload it separately. Retain the previous site fragment with the protected recovery set.
 
 ### Upgrade application releases
 
@@ -832,7 +871,7 @@ Encrypt and transfer the archive and checksum with the recovery set. To load a r
 
 #### Stop writes and select the new source
 
-Schedule downtime. Pause users, integrations and the backup timer; wait for active requests and backups. Capture a verified recovery checkpoint. Keep `db` running and `edge`/`web` stopped.
+Schedule downtime. Pause users, integrations and the backup timer; wait for active requests and backups. Capture a verified recovery checkpoint. Keep `db` running and `gateway`/`web` stopped.
 
 Fetch the approved release. Replace the revision placeholder before running:
 
@@ -876,12 +915,12 @@ dc run --rm web python manage.py migrate
 dc run --rm web python manage.py showmigrations
 dc run --rm web python manage.py collectstatic --noinput
 dc up -d --no-build --pull never --force-recreate --wait web
-dc run --rm --no-deps edge nginx -t
-dc up -d --no-build --pull never --force-recreate edge
+dc run --rm --no-deps gateway nginx -t
+dc up -d --no-build --pull never --force-recreate gateway
 dc ps
 ```
 
-Recreating `edge` after `web` ensures Nginx resolves the current application-container address. Require healthy `db`/`web`, running `edge`, expected migration status and successful configuration tests.
+Recreating `gateway` after `web` ensures Nginx resolves the current application-container address. Require healthy `db`/`web`, running `gateway`, expected migration status and successful configuration tests.
 
 Repeat the settings verification, trusted HTTPS, browser/static, existing-book balances and network checks. If manual Compose operations have left the service unit active, bring it back into agreement during the maintenance window:
 
@@ -907,16 +946,16 @@ Start with inspection. Preserve the books and logs; do not reset or reinitialize
 | Symptom | First check | Next action |
 |---|---|---|
 | Browser opens another website | On the client: `dig +short A ledgeros.forteresources.com` and the corresponding AAAA query | Compare with the assigned address. Ask the DNS administrator to check browser secure DNS, VPN policies and caches. |
-| Certificate warning | On Ubuntu: `openssl x509 -in /srv/ledgeros/ops/tls/fullchain.pem -noout -dates -ext subjectAltName` | Confirm the exact name and dates. Have the certificate administrator verify the served chain and client trust. Do not bypass the warning for acceptance. |
-| Connection refused or timed out | `systemctl status docker ledgeros --no-pager` and `dc ps` | Check server reachability, address binding, port conflicts and firewall/network rules. Compare approved and denied clients. |
-| Nginx returns 502 | `dc logs --tail 100 edge web db` | Check web/database health. If web was replaced, recreate edge to refresh its upstream address. |
-| Repeated HTTPS redirects | Inspect `/srv/ledgeros/ops/nginx.conf` and repeat the settings verification | Confirm Nginx sets `X-Forwarded-Proto` to `https` and that no backend port is exposed. |
+| Certificate warning | On Ubuntu: `journalctl -u caddy.service -n 100 --no-pager` | Check the served certificate name, expiry and chain. Review Cloud DNS project access, public TXT propagation and ACME issuance with the Caddy administrator. Do not bypass the warning for acceptance. |
+| Connection refused or timed out | `systemctl status docker ledgeros caddy --no-pager` and `dc ps` | Check server reachability, address binding, port conflicts and firewall/network rules. Compare approved and denied clients. |
+| HTTPS returns 502 | `dc logs --tail 100 gateway web db` | Check web/database health. Check the loopback gateway and shared Caddy logs. If web was replaced, recreate the gateway to refresh its upstream address. |
+| Repeated HTTPS redirects | Inspect `/srv/ledgeros/ops/nginx.conf` and repeat the settings verification | Confirm Caddy sets `X-Forwarded-Proto` from the HTTPS connection and only the loopback gateway accepts that header. |
 | Admin rejects a save with CSRF error | Confirm the browser uses the exact HTTPS URL; inspect web logs | Review trusted origin, secure cookies and proxy scheme. Do not disable CSRF protection. |
 | Admin has missing styles | Run the stylesheet `curl --head` check from validation | Check the earlier collectstatic result, shared static volume and Nginx `/static/` configuration. |
 | Database login fails after editing a password | `dc logs --tail 100 db web` | The existing database account retains its old password. Coordinate the database-role change and environment update, then recreate web. |
 | Books appear empty after restart | `dc ps` and `docker volume ls --filter label=com.docker.compose.project=ledgeros-server` | Verify project, configuration, Docker context and attached volume before any import. Do not load opening balances again. |
 | Disk full or repeated crashes | `df -h`, `docker system df`, and recent container logs | Review Docker storage, logs, backup staging and resource use. Preserve accounting volumes; do not prune all volumes. |
-| LAN access fails after reboot | `systemctl status ledgeros-firewall ledgeros --no-pager` and `ip -br address` | Inspect service journals, address availability and network dependencies. Ask the network team to verify restrictions; do not remove them to restore access. |
+| LAN access fails after reboot | `systemctl status caddy ledgeros --no-pager` and `ip -br address` | Inspect service journals, address availability and network dependencies. Ask the network team to verify restrictions; do not remove them to restore access. |
 | Timer ran but remote backup is missing | Inspect backup service result and logs using the backup-scheduling commands | Verify local dump/checksum, then investigate encryption/transfer separately. Alert on missing receipts. |
 | Integration signature (HMAC) rejected | Have the integration owner compare URL, path, trailing slash and clock | Review client registry, permitted scopes and secret injection without logging secrets or signatures. |
 | Accounting submission timed out | Have the application/accounting operator inspect the original operation result | If retry is appropriate, keep the same operation key and payload and use a fresh nonce. Do not enable automatic proxy retries. |
@@ -924,7 +963,7 @@ Start with inspection. Preserve the books and logs; do not reset or reinitialize
 For DNS diagnosis only, an approved client can bypass DNS while retaining certificate verification. Replace the example IP with the assigned address:
 
 ```bash
-curl --resolve ledgeros.forteresources.com:443:192.168.50.20 https://ledgeros.forteresources.com/api/v1/health/
+curl --resolve ledgeros.forteresources.com:443:172.16.1.20 https://ledgeros.forteresources.com/api/v1/health/
 ```
 
 If this works but the normal URL does not, investigate DNS. A successful response still does not prove denied networks are blocked.
@@ -936,11 +975,11 @@ Complete this record and store it with protected operational documentation. Keep
 | Record | Required details |
 |---|---|
 | Ownership | Primary/backup operators, server administrators, accounting approver and escalation contacts |
-| Server | Ubuntu/kernel/Docker versions, processor architecture, storage paths and firewall backend |
+| Server | Ubuntu/kernel/Docker/Caddy versions, DNS module version, architecture and storage paths |
 | Release | Source commit, application image/tag and checksum, base-image digests, package inventory |
 | Configuration | `/srv/ledgeros` layout, `ledgeros-server` project, ownership and protected recovery-set location |
-| Network | Private address, DNS resolver, approved/denied networks, upstream and host restrictions, test evidence |
-| Certificate | Issuer, exact hostname/SAN, expiry, renewal owner/job, tested renewal and trust procedure |
+| Network | Private address, DNS resolver, approved/denied networks, VPN paths, upstream and host restrictions, test evidence |
+| Certificate | Issuer, exact hostname/SAN, expiry, public DNS project/zone, shared Caddy owner and tested renewal/trust procedure |
 | Startup | Service names, mount/network dependencies, disk-unlock procedure and timed reboot results |
 | Backups | Local timer/time zone, encryption/transfer jobs, remote destination, retention, alerts and latest receipts |
 | Recovery | Acceptable loss/downtime, selected backup/checkpoint, last restore comparison and accountant approval |

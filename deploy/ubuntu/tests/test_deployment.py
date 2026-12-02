@@ -1,7 +1,6 @@
 """Deployment safety checks; run inside the project's development web container."""
 import configparser
 import hashlib
-import json
 import os
 from pathlib import Path
 import shutil
@@ -32,7 +31,7 @@ def checkout(tmp_path):
 
 @pytest.fixture
 def installed(checkout):
-    result = invoke(checkout, "--lan-ip", "192.168.50.20", "--client-cidr", "192.168.50.0/24")
+    result = invoke(checkout)
     assert result.returncode == 0, result.stderr
     return checkout
 
@@ -52,32 +51,35 @@ def test_first_setup_and_repeat_preserve_secrets_data_and_custom_configuration(i
     values = env_values(installed)
     keys = [values[k] for k in ("DJANGO_SECRET_KEY", "POSTGRES_PASSWORD", "LEDGEROS_API_CLIENT_FULL_SECRET")]
     assert len(set(keys)) == 3 and all(len(key) >= 64 for key in keys)
-    assert values["HTTPS_BIND_IP"] == "127.0.0.1"
+    assert "HTTPS_BIND_IP" not in values
+    assert not (ops / "tls").exists()
     assert stat.S_IMODE((ops / "runtime.env").stat().st_mode) == 0o600
     assert stat.S_IMODE((ops / "server_settings.py").stat().st_mode) == 0o644
     (ops / "nginx.conf").write_text("custom configuration\n")
-    (ops / "tls/privkey.pem").write_text("existing key")
+    (ops / "ledgeros.caddy").write_text("site route")
     (installed / "backups/keep.dump").write_bytes(b"accounting data")
     result = invoke(installed)
     assert result.returncode == 0, result.stderr
     assert (ops / "runtime.env").read_bytes() == before
     assert (ops / "nginx.conf").read_text() == "custom configuration\n"
-    assert (ops / "tls/privkey.pem").read_text() == "existing key"
+    assert (ops / "ledgeros.caddy").read_text() == "site route"
     assert (installed / "backups/keep.dump").read_bytes() == b"accounting data"
     assert all(key not in result.stdout + result.stderr for key in keys)
 
 
-@pytest.mark.parametrize("address,cidr", [("8.8.8.8", "192.168.50.0/24"), ("127.0.0.1", "192.168.50.0/24"), ("192.168.50.20", "0.0.0.0/0"), ("192.168.50.20", "192.168.50.1/24")])
-def test_reject_invalid_site_before_writing_configuration(checkout, address, cidr):
-    result = invoke(checkout, "--lan-ip", address, "--client-cidr", cidr)
+def test_rerun_leaves_legacy_tls_configuration_intact(installed):
+    config = installed / "ops/runtime.env"
+    config.write_text(config.read_text() + "HTTPS_BIND_IP=127.0.0.1\n")
+    before = config.read_bytes()
+
+    result = invoke(installed)
+
     assert result.returncode != 0
-    assert not (checkout / "ops").exists()
+    assert "fresh installation behind shared Caddy" in result.stderr
+    assert config.read_bytes() == before
 
 
-def test_conflicting_rerun_and_symlink_do_not_replace_existing_configuration(installed):
-    before = (installed / "ops/runtime.env").read_bytes()
-    assert invoke(installed, "--lan-ip", "192.168.50.21").returncode != 0
-    assert (installed / "ops/runtime.env").read_bytes() == before
+def test_symlink_does_not_replace_existing_configuration(installed):
     target = installed / "untouched"
     target.write_text("original")
     (installed / "ops/nginx.conf").unlink()
@@ -106,11 +108,19 @@ def test_compose_private_ports_and_wrapper_prevents_environment_override(install
     compose = yaml.safe_load((ops / "compose.server.yml").read_text())
     assert "ports" not in compose["services"]["db"]
     assert "ports" not in compose["services"]["web"]
+    gateway = compose["services"]["gateway"]
+    assert gateway["ports"] == ["127.0.0.1:18080:8080"]
+    assert gateway["networks"] == ["application"]
+    assert "staticfiles:/staticfiles:ro" in gateway["volumes"]
+    site = (ops / "ledgeros.caddy").read_text()
+    assert site.startswith("ledgeros.forteresources.com {")
+    assert "reverse_proxy 127.0.0.1:18080" in site
+    assert "dns googleclouddns" in site
     assert compose["networks"]["database"]["internal"]
     assert compose["services"]["web"]["build"]["context"] == str(installed / "release")
     stub = tmp_path / "docker"
-    executable(stub, 'printf "%s\\n" "${HTTPS_BIND_IP:-not-exported}" "$*"\n')
-    env = {**os.environ, "PATH": str(tmp_path) + ":" + os.environ["PATH"], "HTTPS_BIND_IP": "0.0.0.0"}
+    executable(stub, 'printf "%s\\n" "${NGINX_IMAGE:-not-exported}" "$*"\n')
+    env = {**os.environ, "PATH": str(tmp_path) + ":" + os.environ["PATH"], "NGINX_IMAGE": "unreviewed:latest"}
     run = subprocess.run([str(ops / "compose.sh"), "config", "--quiet"], env=env, capture_output=True, text=True)
     assert run.returncode == 0
     assert run.stdout.startswith("not-exported\n")
@@ -119,7 +129,7 @@ def test_compose_private_ports_and_wrapper_prevents_environment_override(install
     assert "--project-name ledgeros-restore" in run.stdout
 
 
-def test_preflight_rejects_unsafe_permissions_and_invalid_bind(installed):
+def test_preflight_rejects_unsafe_permissions_and_weak_secret(installed):
     path = installed / "ops/preflight.py"
     run = subprocess.run([sys.executable, str(path), "--config-only"], capture_output=True, text=True)
     assert run.returncode == 0, run.stderr
@@ -127,38 +137,26 @@ def test_preflight_rejects_unsafe_permissions_and_invalid_bind(installed):
     config.chmod(0o644)
     assert subprocess.run([sys.executable, str(path), "--config-only"], capture_output=True).returncode != 0
     config.chmod(0o600)
-    config.write_text(config.read_text().replace("HTTPS_BIND_IP=127.0.0.1", "HTTPS_BIND_IP=0.0.0.0"))
+    key = env_values(installed)["DJANGO_SECRET_KEY"]
+    config.write_text(config.read_text().replace(key, "short"))
     assert subprocess.run([sys.executable, str(path), "--config-only"], capture_output=True).returncode != 0
 
 
-def test_preflight_checks_real_certificate_name_key_and_expiry(installed, tmp_path):
-    ops = installed / "ops"
-    cert, key = ops / "tls/fullchain.pem", ops / "tls/privkey.pem"
-    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", str(key), "-out", str(cert), "-days", "30", "-subj", "/CN=ledgeros.forteresources.com", "-addext", "subjectAltName=DNS:ledgeros.forteresources.com"], check=True, capture_output=True)
-    key.chmod(0o600)
+@pytest.mark.parametrize(
+    "daemon, accepted",
+    [("linux 28.0.0", True), ("linux 29.1.2", True), ("linux 27.5.1", False), ("windows 28.0.0", False)],
+)
+def test_preflight_requires_linux_docker_with_safe_loopback_binding(installed, tmp_path, daemon, accepted):
     stub = tmp_path / "docker"
-    executable(stub, 'if [ "$1" = info ]; then printf "linux\\n"; fi\n')
-    env = {**os.environ, "PATH": str(tmp_path) + ":" + os.environ["PATH"]}
-    run = subprocess.run([sys.executable, str(ops / "preflight.py")], env=env, capture_output=True, text=True)
-    assert run.returncode == 0, run.stderr
-    assert "Verify client CA trust" in run.stdout
-    subprocess.run(["openssl", "genrsa", "-aes256", "-passout", "pass:qa-only", "-out", str(key), "2048"], check=True, capture_output=True)
-    run = subprocess.run([sys.executable, str(ops / "preflight.py")], env=env, capture_output=True, text=True, timeout=10)
-    assert run.returncode != 0 and "Private key check" in run.stderr
-    subprocess.run(["openssl", "genrsa", "-out", str(key), "2048"], check=True, capture_output=True)
-    run = subprocess.run([sys.executable, str(ops / "preflight.py")], env=env, capture_output=True, text=True)
-    assert run.returncode != 0 and "do not match" in run.stderr
-
-
-@pytest.mark.parametrize("hostname", ["forteresources.com", "otherapp.forteresources.com"])
-def test_preflight_rejects_certificate_for_another_host(installed, hostname):
-    ops = installed / "ops"
-    cert, key = ops / "tls/fullchain.pem", ops / "tls/privkey.pem"
-    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", str(key), "-out", str(cert), "-days", "30", "-subj", f"/CN={hostname}", "-addext", f"subjectAltName=DNS:{hostname}"], check=True, capture_output=True)
-    key.chmod(0o600)
-    run = subprocess.run([sys.executable, str(ops / "preflight.py")], capture_output=True, text=True)
-    assert run.returncode != 0
-    assert "Certificate must contain exact SAN ledgeros.forteresources.com." in run.stderr
+    executable(stub, 'if [ "$1" = info ]; then printf "%s\\n" "$QA_DAEMON"; fi\n')
+    env = {**os.environ, "PATH": str(tmp_path) + ":" + os.environ["PATH"], "QA_DAEMON": daemon}
+    run = subprocess.run([sys.executable, str(installed / "ops/preflight.py")], env=env, capture_output=True, text=True)
+    if accepted:
+        assert run.returncode == 0, run.stderr
+        assert "Preflight passed." in run.stdout
+    else:
+        assert run.returncode != 0
+        assert "Docker Engine 28 or newer on Linux" in run.stderr
 
 
 @pytest.mark.parametrize("failure", ["dump", "archive", "checksum", "none"])
@@ -181,24 +179,3 @@ esac
         assert run.returncode == 0, run.stderr
         assert len(dumps) == 1
         assert Path(str(dumps[0]) + ".sha256").read_text().startswith(hashlib.sha256(b"fixture").hexdigest())
-
-
-def test_firewall_is_repeatable_and_does_not_flush_rules(installed, tmp_path):
-    stub = tmp_path / "iptables"
-    log, state = tmp_path / "log", tmp_path / "state"
-    executable(stub, '''printf '%s\\n' "$*" >> "$QA_LOG"
-case "$*" in
-  *"-nL DOCKER-USER"*) [ "${QA_MISSING:-0}" = 0 ] ;;
-  *"-C DOCKER-USER"*) test -f "$QA_STATE" ;;
-  *"-I DOCKER-USER 1"*) touch "$QA_STATE" ;;
-  *) exit 9 ;;
-esac
-''')
-    script = installed / "ops/firewall-test.sh"
-    script.write_text((installed / "ops/firewall.sh").read_text().replace("/usr/sbin/iptables", str(stub)))
-    env = {**os.environ, "QA_LOG": str(log), "QA_STATE": str(state)}
-    for _ in range(2):
-        assert subprocess.run(["bash", str(script)], env=env, capture_output=True).returncode == 0
-    assert log.read_text().count("-I DOCKER-USER 1") == 1
-    assert "--ctdir ORIGINAL --ctorigdst 192.168.50.20 --ctorigdstport 443 ! -s 192.168.50.0/24 -j DROP" in log.read_text()
-    assert subprocess.run(["bash", str(script)], env={**env, "QA_MISSING": "1"}, capture_output=True).returncode != 0

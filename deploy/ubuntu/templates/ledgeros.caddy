@@ -1,0 +1,10 @@
+ledgeros.forteresources.com {
+	tls {
+		dns googleclouddns {
+			gcp_project {$GCP_PROJECT}
+		}
+		resolvers 8.8.8.8 8.8.4.4
+	}
+
+	reverse_proxy 127.0.0.1:18080
+}
