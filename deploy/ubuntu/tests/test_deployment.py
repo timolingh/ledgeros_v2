@@ -116,6 +116,7 @@ def test_compose_private_ports_and_wrapper_prevents_environment_override(install
     assert site.startswith("ledgeros.forteresources.com {")
     assert "reverse_proxy 127.0.0.1:18080" in site
     assert "dns googleclouddns" in site
+    assert "dns_challenge_override_domain {$ACME_DNS_TARGET}" in site
     assert compose["networks"]["database"]["internal"]
     assert compose["services"]["web"]["build"]["context"] == str(installed / "release")
     stub = tmp_path / "docker"

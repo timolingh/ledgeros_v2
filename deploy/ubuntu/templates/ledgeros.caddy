@@ -3,6 +3,7 @@ ledgeros.forteresources.com {
 		dns googleclouddns {
 			gcp_project {$GCP_PROJECT}
 		}
+		dns_challenge_override_domain {$ACME_DNS_TARGET}
 		resolvers 8.8.8.8 8.8.4.4
 	}
 

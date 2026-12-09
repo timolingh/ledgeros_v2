@@ -8,7 +8,7 @@ sudo python3 /srv/ledgeros/release/deploy/ubuntu/setup.py
 
 Setup generates independent secrets, installs configuration and scripts in `/srv/ledgeros/ops`, and creates the backup directory. It preserves installed files on repeat runs. Follow the [deployment manual](../../docs/deployment-manual.md) to build and initialize the stack with Docker Engine 28 or newer, configure private access and verify backups and recovery.
 
-The shared Ubuntu Caddy service owns HTTPS on `172.16.1.20:443`. The Caddy administrator imports the installed `ops/ledgeros.caddy` site, supplies the Google Cloud DNS module and its credentials, and verifies automatic DNS-01 issuance and renewal. Approved LAN and VPN clients use `https://ledgeros.forteresources.com/admin/`. Docker publishes the LedgerOS gateway only at `127.0.0.1:18080`. The gateway serves static files and forwards application requests to Gunicorn on a container network. PostgreSQL has no published port.
+The shared Ubuntu Caddy service owns HTTPS on `172.16.1.20:443`. The Caddy administrator imports the installed `ops/ledgeros.caddy` site, supplies the Google Cloud DNS module, delegated validation target and scoped credentials, and verifies automatic DNS-01 issuance and renewal. Approved LAN and VPN clients use `https://ledgeros.forteresources.com/admin/`. Docker publishes the LedgerOS gateway only at `127.0.0.1:18080`. The gateway serves static files and forwards application requests to Gunicorn on a container network. PostgreSQL has no published port.
 
 | Repository location | Installed purpose |
 |---|---|
@@ -16,7 +16,7 @@ The shared Ubuntu Caddy service owns HTTPS on `172.16.1.20:443`. The Caddy admin
 | `runtime.env.example` | Key reference. Setup generates the protected runtime file |
 | `templates/Dockerfile` and its ignore file | Production Gunicorn image, UID 10001 and explicit source-copy list |
 | `templates/compose.server.yml` | Loopback HTTP gateway, web and PostgreSQL |
-| `templates/ledgeros.caddy` | LedgerOS site for host Caddy with automatic TLS via Google Cloud DNS |
+| `templates/ledgeros.caddy` | LedgerOS site for host Caddy with automatic TLS via a delegated Google Cloud DNS validation zone |
 | `templates/compose.sh` | Explicit project/config wrapper that strips caller environment overrides |
 | `templates/preflight.py` | Configuration, permissions, Docker version and Compose validation |
 | `templates/backup.sh` | Logical database dump with archive and checksum verification |
