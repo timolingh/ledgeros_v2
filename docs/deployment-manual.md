@@ -322,7 +322,7 @@ A **registrar** manages registration of a domain; its **authoritative public DNS
 2. Have the Google Cloud administrator establish a **separate public validation zone** under a domain the organization controls, for example `validation.example.net`, and arrange its public delegation at that domain's authoritative parent using the zone's assigned NS records. `example.net` is a placeholder: use a real, owned domain and an approved target such as `ledgeros.validation.example.net`. Creating a Cloud DNS zone alone does not make it publicly resolvable. Verify with `dig +trace NS validation.example.net` and `dig @8.8.8.8 SOA validation.example.net`. Assign an owner for the zone and its renewal credentials. Keep this zone dedicated to validation: its credential can affect names in that zone.
 3. In Squarespace, an administrator with domain DNS editing access opens the domain's DNS settings and adds a custom **CNAME** with host `_acme-challenge.ledgeros` and data `ledgeros.validation.example.net` (substitute the approved full target). Use the interface's normal TTL. Do not replace an existing record at that name without resolving the conflict with its owner. Save and allow propagation. [Squarespace DNS instructions](https://support.squarespace.com/hc/en-us/articles/360002101888-Edit-your-domain-s-DNS-records)
 4. Check `dig @8.8.8.8 +short CNAME _acme-challenge.ledgeros.forteresources.com` returns the exact target, and trace the target's zone as above. An empty TXT response before issuance is normal. If the public CNAME or target delegation does not resolve, stop and involve the DNS administrators. [Let's Encrypt DNS delegation](https://letsencrypt.org/docs/challenge-types/#dns-01-challenge)
-5. Enable the Cloud DNS API in the validation zone's project. Ask its administrator for the project **ID** and a dedicated service-account credential, securely transferred. Grant only the zone discovery and TXT record create/delete operations needed, restricted to the validation zone wherever Google Cloud IAM supports it; if zone-level restriction is unavailable, isolate the validation zone in its own project and restrict access to that project. Verify effective permissions and record the residual scope. Do not grant access to the main company DNS zone. [Cloud DNS access control](https://docs.cloud.google.com/dns/docs/access-control)
+5. Have the Google Cloud administrator enable the Cloud DNS API in a dedicated validation project and create the identity described in step 5. Obtain the project **ID**, managed zone name and full target. Do not grant this identity access to the main company DNS zone.
 
 The installed Caddy site uses `dns_challenge_override_domain` to write directly to the CNAME target; the issuer follows the CNAME to read it. Set `ACME_DNS_TARGET` to that same full target in step 5. This replaces the previous assumption that Google Cloud directly hosted the company's public zone. [Caddy TLS directive](https://caddyserver.com/docs/caddyfile/directives/tls)
 
@@ -345,6 +345,25 @@ The second command should print `dns.providers.googleclouddns`. If it prints not
 
 ### Step 5. Give Caddy the DNS credential
 
+**What is being authorized?** Caddy signs in to Google Cloud's DNS management API to add and remove a short-lived TXT record in the validation zone. The certificate issuer independently reads that record through public DNS; it does not use the Google credential or connect to LedgerOS. The domain administrator controls the CNAME, the Google Cloud administrator owns the validation project and its identity, and the Caddy administrator installs and operates the credential. Arrange a backup owner for each responsibility.
+
+These are separate credentials and assets:
+
+| Item | Created and used by | Purpose and storage |
+|---|---|---|
+| Google service account and credential | Google Cloud administrator creates the identity and authorizes it; Caddy uses its credential | Allows DNS API changes. The JSON key described below is a private secret on Ubuntu and in the approved secret store. |
+| ACME account | Caddy registers it with the certificate issuer | Identifies the certificate automation account. Caddy stores its account key in its protected persistent data directory. |
+| HTTPS certificate and private key | Issuer signs the certificate; Caddy generates and uses the private key | Lets clients verify the hostname and establish HTTPS. Caddy stores both in its persistent data directory; the private key must remain secret. |
+| LedgerOS user credentials | LedgerOS administrator creates user accounts | Authenticate people to LedgerOS; they are not used for DNS or certificate issuance. |
+
+**Create the dedicated identity.** The following is a concrete baseline for an administrator with permission to create a project, enable APIs, manage IAM and create service-account keys. Use the Google Cloud console; names are examples. Organization policy may prohibit keys: in that case the cloud and Caddy owners must arrange a supported keyless Application Default Credentials method and verify it with the staging test; do not weaken policy merely to follow this example.
+
+1. Create or select a project dedicated solely to this validation zone, with billing and Cloud DNS API enabled as required. In **Network services → Cloud DNS**, create the public managed zone and arrange its NS delegation at the authoritative parent as in step 3. Record the project ID, managed zone name, public DNS name, target and responsible owners. Do not put the company's main DNS zone in this project.
+2. In **IAM & Admin → Service Accounts**, create a dedicated account such as `ledgeros-caddy-dns`. Record its email address. A service account is an identity for software, not a person's login.
+3. In the validation project's **IAM** page, grant that account **DNS Administrator** (`roles/dns.admin`) on this dedicated project. This practical baseline allows administration of *all* DNS resources in the project, including deletion of the validation zone; it is not limited to TXT records. Its scope is acceptable only if the project is dedicated and its owner accepts that residual risk. Never grant it on the company DNS project. Google also supports zone and record-set IAM policies; the cloud administrator may use narrower tested custom roles and conditions, but must account for zone discovery, record reads, changes and cleanup. Do not claim a narrower policy works until the actual binary passes issuance and cleanup. [Google Cloud DNS IAM](https://docs.cloud.google.com/dns/docs/zones/iam-per-resource-zones)
+4. The current upstream `caddy-dns/googleclouddns` module declares `libdns/googleclouddns` v1.2.0; that [version lists managed zones in the project](https://github.com/libdns/googleclouddns/blob/v1.2.0/client.go) and reads and changes records. A zone-only grant may therefore be insufficient for discovery. Record `/usr/bin/caddy build-info` and review the actual module/library versions when pinning or updating the binary; a different version can require different permissions. The staging test below verifies the effective permission path without printing the key.
+5. If a key is approved, open the service account's **Keys** tab, choose **Add key → Create new key → JSON**, and create it on the administrator's trusted workstation. Google generates the private key there; Ubuntu does not create it. Transfer it to a root-only temporary location on Ubuntu using the organization's approved encrypted channel. Store a protected recovery copy or record how an authorized administrator can create a replacement. Remove the temporary transfer copy according to policy after installation. Do not paste it into a ticket, shell history, repository, logs or chat. [Google service-account keys](https://cloud.google.com/iam/docs/keys-create-delete)
+
 Run the following on Ubuntu in the root shell. Replace the source path with the securely transferred credential file. The command installs it where the Caddy service can read it.
 
 ```bash
@@ -352,7 +371,7 @@ install -o root -g caddy -m 0640 /path/to/approved-credential.json /etc/caddy/go
 runuser -u caddy -- test -r /etc/caddy/google-cloud-dns.json
 ```
 
-Continue when the second command exits successfully. Keep this credential in the Caddy service configuration and out of the repository and LedgerOS containers. If the shared proxy already has a suitable credential, use its approved path and confirm the service can read it. [Credential formats supported by the module](https://github.com/libdns/googleclouddns#authenticating)
+Continue when the second command exits successfully. This checks file access, not API authorization. Keep the credential out of the repository and LedgerOS containers. If the shared proxy already has a suitable credential, use its approved path and confirm its scope and readability. [Credential formats supported by the module](https://github.com/libdns/googleclouddns#authenticating)
 
 Create or edit `/etc/caddy/cloud-dns.env` as root. Replace `YOUR_DNS_PROJECT_ID` and the example target with the confirmed values from step 3. Set the credential path to the file Caddy will read.
 
@@ -383,6 +402,8 @@ This tells systemd where to load the project ID and credential path. It also ask
 
 **Check the saved settings.** Run `systemctl cat caddy.service` and confirm it lists `EnvironmentFile=/etc/caddy/cloud-dns.env`. This displays the file reference. Keep the credential contents private.
 
+The standard Ubuntu Caddy service normally stores certificate and ACME account material under `/var/lib/caddy/.local/share/caddy`; verify the actual service user, `HOME`, `XDG_DATA_HOME` and any custom storage configuration with the Caddy owner. The service user needs read/write access, while other users should not be able to read private keys. Keep this persistent directory and the Caddy configuration in the protected recovery set. A running Caddy service reuses the credential and account automatically for renewal; an administrator does not repeat authorization for each certificate. Monitor renewal and ensure the DNS identity stays enabled.
+
 ### Step 6. Add the LedgerOS site to Caddy
 
 Run these commands on Ubuntu after running the LedgerOS installer. They copy the supplied site file into Caddy's configuration directory. The installer preserves existing files on rerun: for an existing installation, review and manually update both `/srv/ledgeros/ops/ledgeros.caddy` and the imported copy rather than assuming setup replaced them.
@@ -409,7 +430,7 @@ import sites/*.caddy
 
 `default_bind` tells Caddy to listen on the VM's private IPv4 address. `disable_redirects` keeps it from opening port 80 for HTTP redirects while leaving automatic certificates enabled. The `protocols` setting uses TCP for HTTPS. Keep Caddy's administration port at its local-only default. The supplied LedgerOS site file contains the exact hostname, DNS settings and address of the LedgerOS backend. [Caddy listener and HTTPS settings](https://caddyserver.com/docs/caddyfile/options)
 
-**Before activation**, confirm the main file imports the LedgerOS site and then continue to Build and initialize. The next Caddy action is step 7 after the backend is ready.
+**Before activation**, confirm the main file imports the LedgerOS site. Run the [isolated staging test](#test-dns-authorization-and-certificate-renewal-in-staging) after step 5 and before step 7. Continue to Build and initialize; step 7 follows after the backend is ready.
 
 ## Build and initialize
 
@@ -516,6 +537,70 @@ systemctl status ledgeros.service --no-pager
 Expect `ledgeros.service` to report `active (exited)`. The unit starts the existing LedgerOS images and waits for readiness. It does not build, pull, or migrate at boot.
 
 ## Validate before releasing access
+
+### Test DNS authorization and certificate renewal in staging
+
+The Caddy administrator performs this after steps 3–5 and before production activation. This test creates real temporary DNS records and an untrusted [Let's Encrypt staging certificate](https://letsencrypt.org/docs/staging-environment/), but uses its own loopback listener and storage. It does not reload or stop the shared proxy. Coordinate with the validation-zone owner and avoid concurrent challenge tests or production renewals for the same target. Do not install the staging root in client trust stores.
+
+On Ubuntu, check that `127.0.0.1:18443` is free with `ss -lntp`. If occupied, choose another unused loopback port and substitute it throughout. The following commands create a separate persistent test directory; stop if it already contains an earlier test that must be retained. Use a root shell:
+
+```bash
+install -d -o caddy -g caddy -m 0700 /var/lib/ledgeros-acme-staging
+install -d -o caddy -g caddy -m 0700 /var/lib/ledgeros-acme-staging/data /var/lib/ledgeros-acme-staging/config
+```
+
+Create `/var/lib/ledgeros-acme-staging/Caddyfile` as root with the following contents. Replace the contact address with a monitored address. The placeholders are populated from the same environment file as production; do not paste credentials into this file.
+
+```caddyfile
+{
+	email ops@example.com
+	admin off
+	auto_https disable_redirects
+}
+
+ledgeros.forteresources.com:18443 {
+	bind 127.0.0.1
+	tls {
+		ca https://acme-staging-v02.api.letsencrypt.org/directory
+		dns googleclouddns {
+			gcp_project {$GCP_PROJECT}
+		}
+		dns_challenge_override_domain {$ACME_DNS_TARGET}
+		resolvers 8.8.8.8 8.8.4.4
+	}
+	respond "staging certificate test"
+}
+```
+
+```bash
+chown root:caddy /var/lib/ledgeros-acme-staging/Caddyfile
+chmod 0640 /var/lib/ledgeros-acme-staging/Caddyfile
+systemd-run --wait --pipe --collect --property=User=caddy \
+  --property=EnvironmentFile=/etc/caddy/cloud-dns.env \
+  --property=Environment=XDG_DATA_HOME=/var/lib/ledgeros-acme-staging/data \
+  --property=Environment=XDG_CONFIG_HOME=/var/lib/ledgeros-acme-staging/config \
+  /usr/bin/caddy validate --config /var/lib/ledgeros-acme-staging/Caddyfile --adapter caddyfile
+systemd-run --unit=ledgeros-acme-staging --property=User=caddy \
+  --property=EnvironmentFile=/etc/caddy/cloud-dns.env \
+  --property=Environment=XDG_DATA_HOME=/var/lib/ledgeros-acme-staging/data \
+  --property=Environment=XDG_CONFIG_HOME=/var/lib/ledgeros-acme-staging/config \
+  /usr/bin/caddy run --config /var/lib/ledgeros-acme-staging/Caddyfile --adapter caddyfile
+journalctl -u ledgeros-acme-staging.service -n 100 --no-pager
+```
+
+Run the start command only after validation succeeds. Check the journal for successful certificate acquisition and no DNS permission or propagation errors. A transient systemd service does not automatically return after a reboot: restart it with the same start command and the same test storage if needed. It must stay running through the renewal window to demonstrate automatic renewal.
+
+Inspect the certificate served by the test listener; retry after issuance completes:
+
+```bash
+openssl s_client -connect 127.0.0.1:18443 -servername ledgeros.forteresources.com </dev/null 2>/dev/null | openssl x509 -noout -subject -issuer -serial -dates
+```
+
+Record the hostname, staging issuer, serial, expiry, time and journal evidence. The staging chain is intentionally untrusted, so this is an inspection, not a trust test. The successful challenge demonstrates that this credential could create the TXT record; confirm successful cleanup in the journal and with the zone administrator. An empty TXT response after cleanup is normal. Check the public CNAME and delegated zone from step 3 if propagation fails; review the Caddy journal and Cloud DNS audit logs for denied operations without sharing credentials. A config validation alone does not test API permissions.
+
+Keep the test instance and its isolated storage running until Caddy automatically renews it. Record a later certificate serial and expiry and the corresponding renewal log, and confirm cleanup again. This can take weeks: mark renewal **pending** until observed; never report initial issuance or a forced new issuance as automatic renewal. Monitor the test service while waiting. The production site may be activated after successful staging issuance if its owner accepts renewal as pending, but production acceptance remains pending until renewal is demonstrated and the other acceptance checks pass.
+
+After collecting evidence, stop the test with `systemctl stop ledgeros-acme-staging.service`. The Caddy owner should securely dispose of `/var/lib/ledgeros-acme-staging` under the organization's retention policy; it contains a staging private key. Do not remove production Caddy storage. For credential rotation, test the replacement first using a separately protected test environment file pointing to the replacement credential and a fresh isolated staging data directory. Then install the replacement, restart the shared service in an agreed window, confirm health, and revoke the old key only after the replacement succeeds. If compromise is suspected, revoke promptly and coordinate recovery instead of retaining the compromised key. Record the key ID and revocation, never the key contents.
 
 ### Step 7. Activate the LedgerOS site in shared Caddy
 
@@ -651,7 +736,7 @@ Expect healthy `db` and `web`, a running `gateway`, and PostgreSQL accepting con
 | Disk space: server, Docker storage and backup staging | Daily, using an agreed alert threshold | Increase capacity or remove approved disposable files; preserve accounting volumes |
 | Restore rehearsal | Before first use, after recovery changes, then at least quarterly | Repair failed procedures and repeat before relying on the backup |
 
-Have the Caddy administrator test issuance and renewal against the [Let's Encrypt staging service](https://letsencrypt.org/docs/staging-environment/) before production acceptance. Use a separate temporary Caddy configuration and storage, the same DNS provider, target and credentials, and a loopback-only test listener; set `ca https://acme-staging-v02.api.letsencrypt.org/directory` inside its `tls` block. Do not replace the production certificate or share its storage. Confirm staging issuance in Caddy logs and the staging issuer on the test listener; staging certificates are not publicly trusted. Keep the test instance running through its renewal window and record a successful renewal and later expiry from logs and the served certificate. If that has not happened, mark renewal pending; a configuration validation or initial issuance alone does not demonstrate renewal. Remove the test instance after collecting evidence, then activate the production configuration without the staging `ca` setting and perform the trusted-client and denied-network checks above. Monitor the certificate served to clients. Keep Caddy's configuration, DNS credential and persistent certificate data in its protected recovery set. Record zone ownership, project ID, target, CNAME and secure credential recovery location. For rotation, provision and test a replacement with the same limited scope, securely install it, restart Caddy in a maintenance window, and verify staging issuance before revoking the old credential. Recheck production renewal and alerts; if compromise is suspected, revoke promptly and coordinate recovery with the DNS owner. Never log or commit credentials. Use monitoring on another host so that a powered-off server is detected. Record the monitoring jobs, time zone, recipients and escalation contacts. Detect missing runs as well as explicit failures. Approve the schedules against the acceptable data loss and downtime in the worksheet.
+Complete the [isolated staging test](#test-dns-authorization-and-certificate-renewal-in-staging) and record actual renewal evidence before production acceptance. Monitor the certificate served to clients. Keep Caddy's configuration, DNS credential and persistent certificate data in its protected recovery set. Record zone ownership, project ID, target, CNAME and secure credential recovery location. Recheck production renewal and alerts after credential rotation. Use monitoring on another host so that a powered-off server is detected. Record the monitoring jobs, time zone, recipients and escalation contacts. Detect missing runs as well as explicit failures. Approve the schedules against the acceptable data loss and downtime in the worksheet.
 
 Plan Ubuntu, kernel, Docker and container upgrades in maintenance windows. Do not automatically pull or deploy application image tags. After maintenance, check HTTPS, denied-network behavior and backup scheduling.
 
