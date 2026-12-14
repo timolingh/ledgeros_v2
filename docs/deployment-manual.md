@@ -314,36 +314,114 @@ Caddy is the HTTPS service on the Ubuntu host. When someone opens the LedgerOS U
 
 Prepare Caddy in steps 3–6. The site goes live in [step 7](#step-7-activate-the-ledgeros-site-in-shared-caddy), after LedgerOS passes its [local backend check](#start-and-test-the-local-gateway-backend).
 
-### Step 3. Delegate certificate validation
+### Step 3. Create and delegate the validation zone
 
-A **registrar** manages registration of a domain; its **authoritative public DNS** provider answers the internet's DNS queries. These can be different companies. Internal DNS answers office and VPN clients and remains unchanged. DNS-01 certificate validation uses a temporary public TXT record proving control of the hostname; it does not expose the application. A **zone** is a set of DNS records managed together. A CNAME is an alias from one DNS name to another.
+**Overview.** The registrar maintains the domain registration; the authoritative public DNS provider answers public queries. Internal DNS separately directs approved users to the private VM. The operator reports Squarespace Domains II LLC as registrar and access to Squarespace DNS settings; neither that report nor Google-branded nameservers proves which account controls authoritative records. Google Workspace Admin, Google Cloud Console and Squarespace are different consoles. No existing Google Cloud project is needed. Do not generate a challenge in Google Admin.
 
-1. Ask the domain administrator to identify the actual authoritative provider with `dig +trace NS forteresources.com` and confirm which account can edit its records. Squarespace registration or Google-branded nameservers alone do not establish the management API. The instructions below assume the authoritative records are editable in Squarespace; otherwise make the same CNAME at the actual provider. Do not change the domain's nameservers, website, mail or existing records.
-2. Have the Google Cloud administrator establish a **separate public validation zone** under a domain the organization controls, for example `validation.example.net`, and arrange its public delegation at that domain's authoritative parent using the zone's assigned NS records. `example.net` is a placeholder: use a real, owned domain and an approved target such as `ledgeros.validation.example.net`. Creating a Cloud DNS zone alone does not make it publicly resolvable. Verify with `dig +trace NS validation.example.net` and `dig @8.8.8.8 SOA validation.example.net`. Assign an owner for the zone and its renewal credentials. Keep this zone dedicated to validation: its credential can affect names in that zone.
-3. In Squarespace, an administrator with domain DNS editing access opens the domain's DNS settings and adds a custom **CNAME** with host `_acme-challenge.ledgeros` and data `ledgeros.validation.example.net` (substitute the approved full target). Use the interface's normal TTL. Do not replace an existing record at that name without resolving the conflict with its owner. Save and allow propagation. [Squarespace DNS instructions](https://support.squarespace.com/hc/en-us/articles/360002101888-Edit-your-domain-s-DNS-records)
-4. Check `dig @8.8.8.8 +short CNAME _acme-challenge.ledgeros.forteresources.com` returns the exact target, and trace the target's zone as above. An empty TXT response before issuance is normal. If the public CNAME or target delegation does not resolve, stop and involve the DNS administrators. [Let's Encrypt DNS delegation](https://letsencrypt.org/docs/challenge-types/#dns-01-challenge)
-5. Have the Google Cloud administrator enable the Cloud DNS API in a dedicated validation project and create the identity described in step 5. Obtain the project **ID**, managed zone name and full target. Do not grant this identity access to the main company DNS zone.
+The permanent public child NS records delegate only the validation zone; the permanent CNAME delegates the certificate challenge. Caddy authenticates to Cloud DNS to create and remove a **temporary TXT** there. The issuer reads public DNS independently. The application remains internal: no public application A record, port forwarding, public listener, domain transfer or manual Certbot challenge is required. [Let's Encrypt DNS-01](https://letsencrypt.org/docs/challenge-types/#dns-01-challenge) · [Caddy override](https://caddyserver.com/docs/caddyfile/directives/tls)
 
-The installed Caddy site uses `dns_challenge_override_domain` to write directly to the CNAME target; the issuer follows the CNAME to read it. Set `ACME_DNS_TARGET` to that same full target in step 5. This replaces the previous assumption that Google Cloud directly hosted the company's public zone. [Caddy TLS directive](https://caddyserver.com/docs/caddyfile/directives/tls)
-
-### Step 4. Install Caddy with Google Cloud DNS support
-
-If the Ubuntu host already has a shared Caddy service, have its owner run the module check below first. If the module is present, keep the existing binary and proceed to step 5.
-
-For a fresh Caddy service, follow the official **Debian, Ubuntu, Raspbian** installation instructions to set up the package and systemd service. The package may start its default service immediately, so complete the firewall step first. On a VPS shared with other apps, coordinate any restart with their owners. [Official Caddy installation instructions](https://caddyserver.com/docs/install#debian-ubuntu-raspbian)
-
-The standard binary needs the Google Cloud DNS add-on. On the Caddy download page, select Linux and the Ubuntu VM's architecture. Use `uname -m` on Ubuntu to check. Choose amd64 for `x86_64` or arm64 for `aarch64`. Select `github.com/caddy-dns/googleclouddns` in the add-on list, then download the reviewed binary. Follow Caddy's **Package support files for custom builds** procedure to register that binary with the installed package. Save the restart for step 7 once the site is ready. If your team builds its own binaries, use its approved pinned Caddy and module versions. [Caddy download](https://caddyserver.com/download) · [Install a custom build on Ubuntu](https://caddyserver.com/docs/build#package-support-files-for-custom-builds-for-debianubunturaspbian)
-
-**Check on Ubuntu.**
-
-```bash
-/usr/bin/caddy version
-/usr/bin/caddy list-modules | grep -Fx dns.providers.googleclouddns
+```text
+Squarespace / actual public parent         Cloud DNS validation project
+  acme NS ------------------------------> acme.forteresources.com zone
+  _acme-challenge.ledgeros CNAME -------> ledgeros.acme... temporary TXT
+                                                ^             |
+Caddy -- authenticated DNS API create/delete --+             |
+Issuer ---------------- public DNS lookup ---------------------+
+Internal DNS --> private VM --> Caddy --> 127.0.0.1:18080
 ```
 
-The second command should print `dns.providers.googleclouddns`. If it prints nothing, the system path is still using a build without the add-on. Resolve that before editing the site configuration. Record the version and the source of the installed binary.
+*Diagram description: the public parent delegates the child zone and aliases the challenge to it; Caddy writes a temporary TXT there, which the issuer reads. The internal application path is separate.*
 
-### Step 5. Give Caddy the DNS credential
+The following are **proposed examples, not provisioned resources**. Confirm ownership, availability and approval before use. If a name is already in use, the parent cannot support child NS records, or authority cannot be confirmed, stop and agree an alternative with the DNS owner; do not overwrite records or replace the parent nameservers.
+
+| Item | Worked example |
+|---|---|
+| Project display name | Forte ACME Validation |
+| Project ID | Unique ID actually chosen or assigned by Google; record it separately |
+| Managed zone name | `forte-acme-validation` |
+| Public DNS zone | `acme.forteresources.com.` |
+| Parent NS host | `acme` |
+| Parent CNAME host | `_acme-challenge.ledgeros` |
+| CNAME target | `ledgeros.acme.forteresources.com.` |
+| Service account | `ledgeros-caddy-dns` |
+| `ACME_DNS_TARGET` | `ledgeros.acme.forteresources.com` (no trailing dot in environment file) |
+
+**3.1 Access and conflict checks — workstation and Ubuntu.** Arrange a public DNS administrator who can inspect and edit the authoritative parent; a Google Cloud administrator who can create a project, link approved billing, enable APIs, create a service account and grant IAM; and an Ubuntu/Caddy administrator with root shell access. Assign backup owners and authorize ongoing zone costs. Obtain an approved encrypted transfer and recovery location for secrets. Ask the DNS owner to inspect existing records, delegation and DNSSEC, including any CNAME or TXT at the challenge name. A CNAME cannot coexist with other data at the same name. Do not infer absence from one cached response.
+
+On Ubuntu or a workstation with `dig`, inspect public authority and existing names:
+
+```bash
+dig +trace NS forteresources.com
+dig @8.8.8.8 NS acme.forteresources.com
+dig @8.8.8.8 CNAME _acme-challenge.ledgeros.forteresources.com
+dig @8.8.8.8 TXT _acme-challenge.ledgeros.forteresources.com
+```
+
+The trace identifies public delegation, not the account that can edit it. The administrator must confirm editing authority in the provider console and approve changes. Existing answers or DNSSEC require investigation; empty answers alone do not prove ownership or availability. [Squarespace's NS instructions](https://support.squarespace.com/hc/en-us/articles/31093649681037-Adding-NS-records-to-subdomains) currently say its DNSSEC must be disabled before adding subdomain NS records. **Do not disable DNSSEC as part of this procedure.** If that restriction applies, stop for the DNS/security owners to approve a compatible alternative delegation or DNSSEC plan. If the actual parent is elsewhere, its administrator must adapt the parent-record steps below.
+
+**3.2 Create the dedicated project — cloud administrator, workstation browser.** Open [Google Cloud Console](https://console.cloud.google.com/), sign in with the organization's approved account, open the project selector at the top and choose **New Project**. Zero projects in the selector is fine. [Google project creation](https://cloud.google.com/resource-manager/docs/creating-managing-projects)
+
+| Field | Entry and result |
+|---|---|
+| Project name | `Forte ACME Validation` |
+| Organization / Location | Select the approved organization and folder, or approved no-organization location. Do not choose an unrelated organization. |
+| Project ID | Review **Edit** if offered; use a globally unique approved ID. Record the actual ID, not the display name. |
+
+Click **Create**, wait for the notification, then select the new project in the top selector. Expected: its name and ID appear in project selection. If creation, organization or project selection is unavailable, stop for an administrator with project-creation permission. In **Billing**, link the project to the approved billing account when required; stop if billing or permission is blocked. In [API Library](https://console.cloud.google.com/apis/library), confirm the project selector, search **Cloud DNS API**, open it and click **Enable**. Expected: API status enabled. Stop on an error; enabling requires authorization and may incur charges.
+
+**3.3 Create the zone — cloud administrator, browser.** Open [Cloud DNS](https://console.cloud.google.com/net-services/dns/zones), confirm the project, choose **Create zone**, then:
+
+| Field | Entry |
+|---|---|
+| Zone type | Public |
+| Zone name | `forte-acme-validation` (Google resource name) |
+| DNS name | `acme.forteresources.com.` (fully qualified public name) |
+| Description | Optional, e.g. dedicated LedgerOS ACME validation |
+| DNSSEC and other options | Follow the DNS owner's approved plan; do not silently change existing parent DNSSEC. |
+
+Click **Create**. Open the zone details and copy **every assigned NS** exactly and the SOA; never invent nameservers. The zone exists in Cloud DNS but is not yet publicly delegated. If creation fails or the zone is not the approved public name, stop. See [Google public zones](https://cloud.google.com/dns/docs/zones/zones-overview).
+
+**3.4 Delegate the child — public DNS administrator, browser.** Open the [Squarespace domains dashboard](https://account.squarespace.com/domains), select `forteresources.com` → **DNS** → **DNS Settings** → **Custom Records** → **Add record**, and reauthenticate if prompted. This assumes Squarespace is confirmed authoritative and the DNSSEC restriction above is resolved. For each assigned nameserver add one record:
+
+| Field | Entry |
+|---|---|
+| Type | `NS` |
+| Name / host | `acme` (relative to `forteresources.com`, not `@`) |
+| Nameserver / data | One exact assigned Cloud DNS NS hostname; repeat for all assigned NS |
+| TTL | Provider default unless the DNS owner specifies otherwise |
+
+Click **Save** for each and confirm all appear under Custom Records. Squarespace appends the domain to the relative host. If it rejects a field, shows a conflict, or requires changing root nameservers, stop and consult the DNS owner. These child records do not replace the parent domain's nameservers. Preserve all website and mail records. Squarespace's UI may normalize a final dot on fully qualified data; confirm the resulting public name, never append the parent twice. [Squarespace subdomain NS](https://support.squarespace.com/hc/en-us/articles/31093649681037-Adding-NS-records-to-subdomains)
+
+**3.5 Verify delegation — Ubuntu or workstation.** Replace the placeholder in the last command with one actual assigned NS hostname, without angle brackets:
+
+```bash
+dig +trace NS acme.forteresources.com
+dig @8.8.8.8 NS acme.forteresources.com
+dig @8.8.8.8 SOA acme.forteresources.com
+dig @ASSIGNED_CLOUD_DNS_NAMESERVER acme.forteresources.com SOA
+```
+
+The trace and recursive NS answers should reach the assigned NS set; recursive SOA and the direct authoritative SOA should identify the new zone. Check the direct response has the authoritative `aa` flag. A missing answer, wrong server or DNSSEC failure is a stop point. DNS caches, including negative answers, can take time to expire; Squarespace says changes may take 24–48 hours. Ask the DNS owners to investigate before continuing.
+
+**3.6 Add the challenge alias — public DNS administrator, browser.** In the same Squarespace **DNS Settings → Custom Records → Add record**, add:
+
+| Field | Entry |
+|---|---|
+| Type | `CNAME` |
+| Name / host | `_acme-challenge.ledgeros` (relative) |
+| Data / target | `ledgeros.acme.forteresources.com.` (full target; use the UI's accepted final-dot form) |
+| TTL | Provider default unless approved otherwise |
+
+Click **Save**, confirm the row and run:
+
+```bash
+dig @8.8.8.8 +short CNAME _acme-challenge.ledgeros.forteresources.com
+dig @8.8.8.8 TXT _acme-challenge.ledgeros.forteresources.com
+```
+
+The first answer must be `ledgeros.acme.forteresources.com.`. Before issuance or after cleanup no TXT is normal; a TXT query can still display the CNAME alias. If it resolves elsewhere or conflicts with existing TXT/CNAME data, stop. Do not create a production challenge TXT manually. The issuer follows this CNAME; Caddy's `dns_challenge_override_domain` writes to the same target directly. Record the owner, actual project ID, nameservers and target in the protected handoff.
+
+**3.7 Authorize Caddy — cloud administrator, workstation browser.**
 
 **What is being authorized?** Caddy signs in to Google Cloud's DNS management API to add and remove a short-lived TXT record in the validation zone. The certificate issuer independently reads that record through public DNS; it does not use the Google credential or connect to LedgerOS. The domain administrator controls the CNAME, the Google Cloud administrator owns the validation project and its identity, and the Caddy administrator installs and operates the credential. Arrange a backup owner for each responsibility.
 
@@ -358,11 +436,59 @@ These are separate credentials and assets:
 
 **Create the dedicated identity.** The following is a concrete baseline for an administrator with permission to create a project, enable APIs, manage IAM and create service-account keys. Use the Google Cloud console; names are examples. Organization policy may prohibit keys: in that case the cloud and Caddy owners must arrange a supported keyless Application Default Credentials method and verify it with the staging test; do not weaken policy merely to follow this example.
 
-1. Create or select a project dedicated solely to this validation zone, with billing and Cloud DNS API enabled as required. In **Network services → Cloud DNS**, create the public managed zone and arrange its NS delegation at the authoritative parent as in step 3. Record the project ID, managed zone name, public DNS name, target and responsible owners. Do not put the company's main DNS zone in this project.
-2. In **IAM & Admin → Service Accounts**, create a dedicated account such as `ledgeros-caddy-dns`. Record its email address. A service account is an identity for software, not a person's login.
-3. In the validation project's **IAM** page, grant that account **DNS Administrator** (`roles/dns.admin`) on this dedicated project. This practical baseline allows administration of *all* DNS resources in the project, including deletion of the validation zone; it is not limited to TXT records. Its scope is acceptable only if the project is dedicated and its owner accepts that residual risk. Never grant it on the company DNS project. Google also supports zone and record-set IAM policies; the cloud administrator may use narrower tested custom roles and conditions, but must account for zone discovery, record reads, changes and cleanup. Do not claim a narrower policy works until the actual binary passes issuance and cleanup. [Google Cloud DNS IAM](https://docs.cloud.google.com/dns/docs/zones/iam-per-resource-zones)
-4. The current upstream `caddy-dns/googleclouddns` module declares `libdns/googleclouddns` v1.2.0; that [version lists managed zones in the project](https://github.com/libdns/googleclouddns/blob/v1.2.0/client.go) and reads and changes records. A zone-only grant may therefore be insufficient for discovery. Record `/usr/bin/caddy build-info` and review the actual module/library versions when pinning or updating the binary; a different version can require different permissions. The staging test below verifies the effective permission path without printing the key.
-5. If a key is approved, open the service account's **Keys** tab, choose **Add key → Create new key → JSON**, and create it on the administrator's trusted workstation. Google generates the private key there; Ubuntu does not create it. Transfer it to a root-only temporary location on Ubuntu using the organization's approved encrypted channel. Store a protected recovery copy or record how an authorized administrator can create a replacement. Remove the temporary transfer copy according to policy after installation. Do not paste it into a ticket, shell history, repository, logs or chat. [Google service-account keys](https://cloud.google.com/iam/docs/keys-create-delete)
+1. Select the dedicated project created and publicly delegated in step 3. Confirm its actual project ID at the top of [Google Cloud Console](https://console.cloud.google.com/); do not put the company's main DNS zone in this project.
+2. Open [Service Accounts](https://console.cloud.google.com/iam-admin/serviceaccounts), confirm the project, then **Create service account**. Enter name and ID `ledgeros-caddy-dns`, optional description “LedgerOS ACME DNS”; click **Create and continue**. A service account is a software identity, not a person. Skip optional access-to-this-service-account grants and click **Done**. Confirm the account appears and record its email. Stop if creation is denied. [Google service account guide](https://cloud.google.com/iam/docs/service-accounts-create)
+3. Open the project [IAM page](https://console.cloud.google.com/iam-admin/iam), select **Grant access**, enter the recorded service-account email as **New principals**, select **DNS Administrator**, and click **Save**. Verify the principal and role appear. Stop if denied or the owner has not accepted the scope. This grants that account **DNS Administrator** (`roles/dns.admin`) on this dedicated project. This practical baseline allows administration of *all* DNS resources in the project, including deletion of the validation zone; it is not limited to TXT records. Its scope is acceptable only if the project is dedicated and its owner accepts that residual risk. Never grant it on the company DNS project. Google also supports zone and record-set IAM policies; the cloud administrator may use narrower tested custom roles and conditions, but must account for zone discovery, record reads, changes and cleanup. Do not claim a narrower policy works until the actual binary passes issuance and cleanup. [Google Cloud DNS IAM](https://docs.cloud.google.com/dns/docs/zones/iam-per-resource-zones)
+4. The reviewed upstream `caddy-dns/googleclouddns` module declares `libdns/googleclouddns` v1.2.0; that [version lists managed zones in the project](https://github.com/libdns/googleclouddns/blob/v1.2.0/client.go) and reads and changes records. A zone-only grant may therefore be insufficient for discovery. After installing Caddy in step 4, record `/usr/bin/caddy build-info` and review the actual module/library versions when pinning or updating the binary; a different version can require different permissions. The staging test below verifies the effective permission path without printing the key.
+5. If a key is approved, return to **IAM & Admin → Service Accounts**, select `ledgeros-caddy-dns`, open its **Keys** tab, choose **Add key → Create new key → JSON**, and create it on the administrator's trusted workstation. Google generates the private key there; Ubuntu does not create it. Transfer it to a root-only temporary location on Ubuntu using the organization's approved encrypted channel. Store a protected recovery copy or record how an authorized administrator can create a replacement. Remove the temporary transfer copy according to policy after installation. Do not paste it into a ticket, shell history, repository, logs or chat. [Google service-account keys](https://cloud.google.com/iam/docs/keys-create-delete)
+
+### Step 4. Install Caddy with Google Cloud DNS support
+
+If the Ubuntu host already has a shared Caddy service, have its owner run the module check below first. If the module is present, keep the existing binary and proceed to step 5.
+
+For a fresh Caddy service, follow the official **Debian, Ubuntu, Raspbian** installation instructions to set up the package and systemd service. The package may start its default service immediately, so complete the firewall step first. On a VPS shared with other apps, coordinate any restart with their owners. [Official Caddy installation instructions](https://caddyserver.com/docs/install#debian-ubuntu-raspbian)
+
+For a fresh host, as Ubuntu root, use the current [official stable package instructions](https://caddyserver.com/docs/install#debian-ubuntu-raspbian); check the official page for changes first. These commands add Caddy's signed package repository and install its service and `caddy` user:
+
+```bash
+set -o pipefail
+apt install -y debian-keyring debian-archive-keyring apt-transport-https curl
+curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' | tee /etc/apt/sources.list.d/caddy-stable.list
+chmod o+r /usr/share/keyrings/caddy-stable-archive-keyring.gpg /etc/apt/sources.list.d/caddy-stable.list
+apt update
+apt install caddy
+```
+
+Stop on any failed command. Confirm `id caddy` and `systemctl cat caddy` succeed. The package may start a default service; check listeners and firewall before proceeding. Existing shared installations should not repeat package installation or change their service without the owner's approval.
+
+The standard binary needs the Google Cloud DNS add-on. On the Caddy download page, select Linux and the Ubuntu VM's architecture. Use `uname -m` on Ubuntu to check. Choose amd64 for `x86_64` or arm64 for `aarch64`. Select `github.com/caddy-dns/googleclouddns` in the add-on list, then download the reviewed binary. Follow Caddy's **Package support files for custom builds** procedure to register that binary with the installed package. Save the restart for step 7 once the site is ready. If your team builds its own binaries, use its approved pinned Caddy and module versions. [Caddy download](https://caddyserver.com/download) · [Install a custom build on Ubuntu](https://caddyserver.com/docs/build#package-support-files-for-custom-builds-for-debianubunturaspbian)
+
+For the official custom-build package integration, put the reviewed downloaded binary named `caddy` in a protected working directory on Ubuntu. For a fresh package with no prior diversion, run the following as root from that directory. If an existing diversion or alternatives setup exists, stop and have the Caddy owner integrate the build instead; do not overwrite it. These commands install the binary but do not restart the shared service.
+
+```bash
+chmod 0755 ./caddy
+dpkg-divert --divert /usr/bin/caddy.default --rename /usr/bin/caddy
+mv ./caddy /usr/bin/caddy.custom
+update-alternatives --install /usr/bin/caddy caddy /usr/bin/caddy.default 10
+update-alternatives --install /usr/bin/caddy caddy /usr/bin/caddy.custom 50
+```
+
+Expected: `/usr/bin/caddy` selects the custom alternative. Record its build provenance and approved versions. The currently running service still uses its old executable until an agreed restart in step 7; verify the running process after that restart. The download may contain newer versions than this guide: review `/usr/bin/caddy build-info`, including Caddy, `caddy-dns/googleclouddns` and `libdns/googleclouddns`, before approval. The referenced libdns v1.2.0 discovers zones by listing the project and reads/changes records; no universal version is pinned by this repository. Confirm the selected module supports `gcp_project` and the selected Caddy supports the override before proceeding. [Module configuration](https://github.com/caddy-dns/googleclouddns) · [Caddy custom builds](https://caddyserver.com/docs/build#package-support-files-for-custom-builds-for-debianubunturaspbian)
+
+**Check on Ubuntu.**
+
+```bash
+/usr/bin/caddy version
+/usr/bin/caddy build-info
+/usr/bin/caddy list-modules | grep -Fx dns.providers.googleclouddns
+```
+
+The last command should print `dns.providers.googleclouddns`. If it prints nothing, the system path is still using a build without the add-on. Resolve that before editing the site configuration. Record the version and the source of the installed binary.
+
+### Step 5. Give Caddy the DNS credential
+
+The identity authorized in step 3 must be installed only after the Caddy package creates its service user.
 
 Run the following on Ubuntu in the root shell. Replace the source path with the securely transferred credential file. The command installs it where the Caddy service can read it.
 
@@ -377,7 +503,7 @@ Create or edit `/etc/caddy/cloud-dns.env` as root. Replace `YOUR_DNS_PROJECT_ID`
 
 ```dotenv
 GCP_PROJECT=YOUR_DNS_PROJECT_ID
-ACME_DNS_TARGET=ledgeros.validation.example.net
+ACME_DNS_TARGET=ledgeros.acme.forteresources.com
 GOOGLE_APPLICATION_CREDENTIALS=/etc/caddy/google-cloud-dns.json
 ```
 
@@ -596,11 +722,20 @@ Inspect the certificate served by the test listener; retry after issuance comple
 openssl s_client -connect 127.0.0.1:18443 -servername ledgeros.forteresources.com </dev/null 2>/dev/null | openssl x509 -noout -subject -issuer -serial -dates
 ```
 
-Record the hostname, staging issuer, serial, expiry, time and journal evidence. The staging chain is intentionally untrusted, so this is an inspection, not a trust test. The successful challenge demonstrates that this credential could create the TXT record; confirm successful cleanup in the journal and with the zone administrator. An empty TXT response after cleanup is normal. Check the public CNAME and delegated zone from step 3 if propagation fails; review the Caddy journal and Cloud DNS audit logs for denied operations without sharing credentials. A config validation alone does not test API permissions.
+Check `systemctl status ledgeros-acme-staging.service` and `journalctl -u ledgeros-acme-staging.service --no-pager` for successful certificate acquisition; errors mentioning permission denied, propagation or challenge failure mean stop and correct the cause. Then check cleanup:
+
+```bash
+dig @8.8.8.8 CNAME _acme-challenge.ledgeros.forteresources.com
+dig @8.8.8.8 TXT ledgeros.acme.forteresources.com
+```
+
+The alias should remain and the temporary TXT should disappear after propagation; coordinate with the zone owner if it remains. Record the hostname, staging issuer, serial, expiry, time and journal evidence. The staging chain is intentionally untrusted, so this is an inspection, not a trust test. The successful challenge demonstrates that this credential could create the TXT record; confirm successful cleanup in the journal and with the zone administrator. An empty TXT response after cleanup is normal. Check the public CNAME and delegated zone from step 3 if propagation fails; review the Caddy journal and Cloud DNS audit logs for denied operations without sharing credentials. A config validation alone does not test API permissions.
 
 Keep the test instance and its isolated storage running until Caddy automatically renews it. Record a later certificate serial and expiry and the corresponding renewal log, and confirm cleanup again. This can take weeks: mark renewal **pending** until observed; never report initial issuance or a forced new issuance as automatic renewal. Monitor the test service while waiting. The production site may be activated after successful staging issuance if its owner accepts renewal as pending, but production acceptance remains pending until renewal is demonstrated and the other acceptance checks pass.
 
 After collecting evidence, stop the test with `systemctl stop ledgeros-acme-staging.service`. The Caddy owner should securely dispose of `/var/lib/ledgeros-acme-staging` under the organization's retention policy; it contains a staging private key. Do not remove production Caddy storage. For credential rotation, test the replacement first using a separately protected test environment file pointing to the replacement credential and a fresh isolated staging data directory. Then install the replacement, restart the shared service in an agreed window, confirm health, and revoke the old key only after the replacement succeeds. If compromise is suspected, revoke promptly and coordinate recovery instead of retaining the compromised key. Record the key ID and revocation, never the key contents.
+
+**Completion record.** One-time: record the authoritative parent and editor, conflict/DNSSEC review, project ID and billing owner, assigned NS and verified public SOA, CNAME target, IAM scope acceptance, credential recovery owner, module build versions, and staging issuance/cleanup evidence. Automatic operations: Caddy uses its protected credential and persistent ACME account to renew and clean up TXT records. Record observed staging renewal separately from initial issuance, plus trusted production HTTPS, denied-network and restart checks below. Mark each unobserved item **pending**; do not include secrets in the record.
 
 ### Step 7. Activate the LedgerOS site in shared Caddy
 
@@ -629,7 +764,8 @@ Then apply the configuration using the one command that matches the current serv
 | Caddy is running and you changed only the site configuration | `systemctl reload caddy.service` |
 | Caddy is running and you changed the binary or service environment | `systemctl restart caddy.service` during the agreed maintenance window for the shared proxy |
 
-Check the service and its recent logs:
+Check the service and its recent logs. If a custom binary was installed, after the agreed restart check `systemctl show caddy.service -p ExecStart -p MainPID` and compare the running executable at `/proc/<MainPID>/exe` with `/usr/bin/caddy` (replace the placeholder with the displayed PID). If the binary or module differs, stop and involve the Caddy owner.
+
 
 ```bash
 systemctl is-active caddy.service
