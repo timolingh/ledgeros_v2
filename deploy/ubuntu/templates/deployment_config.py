@@ -39,3 +39,62 @@ def validate(values):
     for key in ("POSTGRES_DB", "POSTGRES_USER"):
         if not re.fullmatch(r"[a-z][a-z0-9_]{0,62}", values.get(key, "")):
             raise ValueError(f"Invalid database identifier for {key}.")
+
+
+def hostname(value):
+    labels = value.split(".")
+    if (len(value) > 253 or len(labels) < 2 or labels[-1].isdigit()
+            or any(not re.fullmatch(r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?", label)
+                   for label in labels)):
+        raise ValueError("Use a DNS hostname such as books.example.net without a scheme, port or trailing dot.")
+    return value.lower()
+
+
+def read_hostname(ops):
+    path = ops / "hostname"
+    if path.is_symlink() or not path.is_file() or path.stat().st_uid or path.stat().st_mode & 0o022:
+        raise ValueError(f"Require root-owned {path}. For legacy installations use setup.py --change-hostname NAME.")
+    return hostname(path.read_text().removesuffix("\n"))
+
+
+def render(template, root, host):
+    return (template.read_text().replace("@DEPLOY_ROOT@", str(root))
+            .replace("@RELEASE_ROOT@", str(root / "release")).replace("@HOSTNAME@", host))
+
+
+# Match only packaged directives. Never replace domain suffixes in arbitrary site settings.
+HOST_FIELDS = {
+    "server_settings.py": [
+        r'^ALLOWED_HOSTS = \["([^"]+)"\]$',
+        r'^CSRF_TRUSTED_ORIGINS = \["https://([^"]+)"\]$',
+    ],
+    "compose.server.yml": [r"'Host':'([^']+)'"],
+    "nginx.conf": [
+        r"^ +server_name ([^ ;]+);$",
+        r"^ +if \(\$host != ([^ )]+)\) \{ return 444; \}$",
+        r"^ +proxy_set_header Host ([^ ;]+);$",
+    ],
+    "ledgeros.caddy": [r"^([^\s{}]+) \{$"],
+    "staging.caddy": [r"^([^\s{}]+):18443 \{$"],
+}
+
+
+def host_content(path, host, change=False):
+    content = path.read_text()
+    for pattern in HOST_FIELDS[path.name]:
+        matches = list(re.finditer(pattern, content, re.MULTILINE))
+        if len(matches) != 1:
+            raise ValueError(f"Review {path}: missing or ambiguous hostname directive. "
+                             "Compare with the packaged template before retrying.")
+        match = matches[0]
+        try:
+            current = hostname(match[1])
+        except ValueError as exc:
+            raise ValueError(f"Invalid hostname in {path}. {exc}") from None
+        if match[1] != host:
+            if not change:
+                raise ValueError(f"{path} uses {current}, expected {host}. "
+                                 "Review the hostname and run setup.py --change-hostname NAME.")
+            print(f"{path}: {current} -> {host}")
+            content = content[:match.start(1)] + host + content[match.end(1):]
+    return content

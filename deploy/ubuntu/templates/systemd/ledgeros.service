@@ -10,6 +10,7 @@ RequiresMountsFor=@DEPLOY_ROOT@
 Type=oneshot
 RemainAfterExit=yes
 WorkingDirectory=@DEPLOY_ROOT@/ops
+ExecStartPre=/usr/bin/python3 @DEPLOY_ROOT@/ops/preflight.py --config-only
 ExecStart=@DEPLOY_ROOT@/ops/compose.sh up -d --no-build --pull never --wait --wait-timeout 120
 ExecStop=@DEPLOY_ROOT@/ops/compose.sh stop
 TimeoutStartSec=180

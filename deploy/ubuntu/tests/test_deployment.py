@@ -180,3 +180,92 @@ esac
         assert run.returncode == 0, run.stderr
         assert len(dumps) == 1
         assert Path(str(dumps[0]) + ".sha256").read_text().startswith(hashlib.sha256(b"fixture").hexdigest())
+
+
+@pytest.mark.parametrize("host", ["https://example.net", "*.example.net", "a..net", "127.0.0.1",
+                                  "a.net:443", "-bad.net", "ab cd.net", "x.net\n", "a" * 64 + ".net"])
+def test_invalid_hostname_leaves_checkout_clean(checkout, host):
+    assert invoke(checkout, "--hostname", host).returncode
+    assert not (checkout / "ops").exists()
+
+
+def test_hostname_lifecycle(installed, tmp_path):
+    ops = installed / "ops"
+    original = (ops / "runtime.env").read_bytes()
+    default = "ledgeros.forteresources.com"
+    host = "books.example.net"
+    files = ("server_settings.py", "nginx.conf", "compose.server.yml", "ledgeros.caddy", "staging.caddy")
+    for name in files:
+        assert default in (ops / name).read_text()
+    assert invoke(installed, "--hostname", host).returncode
+    assert invoke(installed, "--change-hostname", host).returncode == 0
+    (ops / "nginx.conf").unlink()
+    assert invoke(installed, "--install-systemd", "--systemd-dir", str(tmp_path / "units")).returncode == 0
+    for name in files:
+        content = (ops / name).read_text()
+        assert host in content and default not in content
+    assert (ops / "runtime.env").read_bytes() == original
+    check = [sys.executable, str(ops / "preflight.py"), "--config-only"]
+    assert subprocess.run(check).returncode == 0
+    for name in files:
+        path = ops / name
+        saved = path.read_text()
+        path.write_text(saved.replace(host, default, 1))
+        result = subprocess.run(check, capture_output=True, text=True)
+        assert result.returncode and name in result.stderr
+        path.write_text(saved)
+
+
+def test_adopt_legacy_and_detect_import_drift(checkout, tmp_path):
+    host = "ledgeros.forteresources.net"
+    assert invoke(checkout, "--hostname", host).returncode == 0
+    ops = checkout / "ops"
+    (ops / "hostname").unlink()
+    (ops / "staging.caddy").unlink()
+    assert invoke(checkout).returncode
+    assert invoke(checkout, "--change-hostname", host).returncode == 0
+    site = tmp_path / "ledgeros.caddy"
+    site.write_text("old.example.com {}")
+    result = subprocess.run([sys.executable, str(ops / "preflight.py"), "--config-only",
+                             "--imported-site", str(site)], capture_output=True, text=True)
+    assert result.returncode and str(site) in result.stderr
+    (ops / "nginx.conf").write_text("custom")
+    assert invoke(checkout, "--change-hostname", "new.example.net").returncode
+    assert (ops / "hostname").read_text().strip() == host
+
+
+def test_effective_caddy_route(installed):
+    import json
+
+    ops = installed / "ops"
+    host = (ops / "hostname").read_text().strip()
+    command = [sys.executable, str(ops / "preflight.py"), "--config-only", "--caddy-json"]
+
+    def route(name, port):
+        return {"match": [{"host": [name]}],
+                "handle": [{"handler": "subroute", "routes": [{"handle": [
+                    {"handler": "reverse_proxy", "upstreams": [{"dial": f"127.0.0.1:{port}"}]}
+                ]}]}]}
+
+    def check(*routes):
+        server = {"routes": [route("other.example.net", 18081), *routes]}
+        config = {"apps": {"http": {"servers": {"srv0": server}}}}
+        return subprocess.run(command, input=json.dumps(config), capture_output=True, text=True)
+
+    assert check(route(host, 18080)).returncode == 0
+    assert check().returncode
+    assert check(route("stale.example.net", 18080)).returncode
+    assert check(route(host, 18080), route("stale.example.net", 18080)).returncode
+
+
+def test_change_preserves_custom_settings_and_backups(installed):
+    ops = installed / "ops"
+    site = ops / "ledgeros.caddy"
+    site.write_text(site.read_text() + "# local settings for ledgeros.forteresources.com\n")
+    before = site.read_bytes()
+    result = invoke(installed, "--change-hostname", "Books.Example.NET")
+    assert result.returncode == 0, result.stderr
+    assert site.read_text().startswith("books.example.net {")
+    assert site.read_text().endswith("# local settings for ledgeros.forteresources.com\n")
+    assert next(ops.glob("hostname-backup-*/ledgeros.caddy")).read_bytes() == before
+    assert (ops / "hostname").read_text() == "books.example.net\n"
