@@ -159,20 +159,20 @@ Expect the assigned NS/SOA and exact challenge target. No TXT outside an active 
 
 **Where:** Ubuntu root and shared Caddy administrator. **Before:** network controls applied and approved DNS identity available.
 
-Complete [Caddy preparation](deployment/dns-and-certificates.md#phase-6-prepare-the-shared-host-caddy-service), selecting the existing approved module-enabled proxy or the fresh package/custom-build path. Keep unrelated sites intact. The detailed guide installs the DNS credential securely, sets the systemd environment (including `ACME_EMAIL` for the generated staging file), configures the host's private bind IP, and installs the generated production site. It distinguishes a fresh stock `:80` site from a shared proxy. Do not activate the LedgerOS production site yet.
+Complete [Caddy preparation](deployment/dns-and-certificates.md#phase-6-prepare-the-shared-host-caddy-service), selecting the existing approved module-enabled proxy or the fresh package/custom-build path. Keep unrelated sites intact. The detailed guide installs the DNS credential securely, sets the systemd environment (including `ACME_EMAIL` for the generated staging file), configures the host's private bind IP, and prepares a separate candidate tree outside the live imports. It distinguishes a fresh stock `:80` site from a shared proxy. Do not activate the LedgerOS production site yet.
 
 Verify module and candidate configuration:
 
 ```bash
 /usr/bin/caddy list-modules | grep -Fx dns.providers.googleclouddns
 python3 /srv/ledgeros/ops/preflight.py --config-only \
-  --imported-site /etc/caddy/sites/ledgeros.caddy
-check_ledgeros_site
+  --imported-site /etc/ledgeros-candidate/sites/ledgeros.caddy
+check_ledgeros_site candidate
 ```
 
-Expect the exact module name and configuration checks passed. The shell helper's `check_ledgeros_site` function adapts the complete candidate Caddyfile with the actual service environment and checks the route without starting it. See [shell conventions](deployment/configuration-reference.md#shell-conventions). A parsed config alone does not prove DNS API access or successful TLS.
+Expect the exact module name and configuration checks passed. The shell helper's `check_ledgeros_site candidate` function adapts the complete candidate Caddyfile with the actual service environment and checks the route without starting it. See [shell conventions](deployment/configuration-reference.md#shell-conventions). A parsed config alone does not prove DNS API access or successful TLS.
 
-**Checkpoint 6:** binary/module, credential access, environment, imported site and effective candidate route verified. Next: Step 7.
+**Checkpoint 6:** binary/module, credential access, environment, candidate site and effective candidate route verified. Next: Step 7.
 
 ## 7. Initialize the application
 
@@ -215,7 +215,7 @@ dc up -d gateway
 dc ps
 dc port gateway 8080
 python3 /srv/ledgeros/ops/preflight.py --running \
-  --imported-site /etc/caddy/sites/ledgeros.caddy
+  --imported-site /etc/ledgeros-candidate/sites/ledgeros.caddy
 ```
 
 Expect healthy `db`/`web`, running `gateway`, `127.0.0.1:18080`, and `Preflight passed`. The running check verifies relevant Django settings, container health check, mounted Nginx config, correct-host backend health and wrong-host rejection. It does not certify the shared proxy or network policy.
@@ -270,13 +270,9 @@ The existing acceptance procedure requires real automatic renewal evidence. Choo
 
 **Where:** Ubuntu root, Caddy owner. **Before:** Steps 4, 6–9 passed; maintenance approved if shared.
 
+Complete [Phase 10.1](deployment/dns-and-certificates.md#101-recheck-exact-hostname-env-binary-and-service-config) now. It rechecks the candidate, promotes the reviewed LedgerOS fragment and validates the complete production configuration on disk. Stop on any mismatch. Return here before starting or reloading Caddy.
+
 ```bash
-. /root/ledgeros-site.sh
-systemctl daemon-reload
-check_ledgeros_site
-systemd-run --wait --pipe --collect --property=User=caddy \
-  --property=EnvironmentFile=/etc/caddy/cloud-dns.env \
-  /usr/bin/caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 systemctl enable caddy.service
 ```
 

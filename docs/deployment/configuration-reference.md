@@ -16,6 +16,7 @@
 | `/srv/ledgeros/ops/api_clients.yml` | Optional integration-client registry |
 | `/srv/ledgeros/backups` | Protected local backup staging, not an independent backup destination |
 | `/etc/caddy/Caddyfile` | Shared host Caddy global options and imports, owned by proxy administrator; private IPv4 bind is configured here |
+| `/etc/ledgeros-candidate/` | Separate Caddyfile and sites directory for review and validation before activation |
 | `/etc/caddy/sites/ledgeros.caddy` | Imported copy of the generated production fragment; installed explicitly by proxy owner |
 | `/etc/caddy/cloud-dns.env` | Root-only systemd environment, includes actual DNS project ID, override target, credential path and staging ACME contact |
 | `/etc/caddy/google-cloud-dns.json` | Approved active service-account key baseline; root:caddy 640; protect key material |
@@ -27,7 +28,7 @@ The supplied installer supports `--hostname`, `--change-hostname`, `--root`, `--
 
 ## Shell conventions
 
-**Where:** Ubuntu root, after Step 3 setup. Create this small, non-secret operator helper once for the remainder of the runbook; it is not an installer feature. It reads the canonical hostname rather than duplicating it. Revisit the DNS parameters when a hostname or delegated zone changes. On existing installations inspect an existing helper before replacing it. Never source application or Caddy environment files.
+**Where:** Ubuntu root, after Step 3 setup. Create this small, non-secret operator helper once for the remainder of the runbook; it is not an installer feature. It reads the canonical hostname rather than duplicating it. Revisit the DNS parameters when a hostname or delegated zone changes. On existing installations merge the function below into the helper, preserving approved site values. Earlier versions always inspected the live directory even when passed a candidate argument. Never source application or Caddy environment files.
 
 ```bash
 umask 077
@@ -53,12 +54,17 @@ dc() { /srv/ledgeros/ops/compose.sh "$@"; }
 check_ledgeros_site() {
   (
     set -o pipefail
+    case "${1:-}" in
+      candidate) config_dir=/etc/ledgeros-candidate ;;
+      live) config_dir=/etc/caddy ;;
+      *) echo "Use check_ledgeros_site candidate or check_ledgeros_site live" >&2; exit 2 ;;
+    esac
     systemd-run --quiet --wait --pipe --collect --property=User=caddy \
       --property=EnvironmentFile=/etc/caddy/cloud-dns.env \
-      /usr/bin/caddy adapt --validate --config /etc/caddy/Caddyfile \
+      /usr/bin/caddy adapt --validate --config "$config_dir/Caddyfile" \
         --adapter caddyfile |
       python3 /srv/ledgeros/ops/preflight.py --config-only --caddy-json \
-        --imported-site /etc/caddy/sites/ledgeros.caddy
+        --imported-site "$config_dir/sites/ledgeros.caddy"
   )
 }
 ```
@@ -101,7 +107,8 @@ Enter one `NAME=value` per line, without quoting or executing. Keep generated pa
 | `python3 /srv/ledgeros/ops/preflight.py` | Root ownership, protected files, installed hostname consistency, runtime settings, Docker Linux 28+, Compose syntax, digest notice |
 | `python3 /srv/ledgeros/ops/preflight.py --config-only` | Configuration only; no Docker probes |
 | `python3 /srv/ledgeros/ops/preflight.py --running --imported-site /etc/caddy/sites/ledgeros.caddy` | Standard preflight plus relevant Django settings, running web health-check, gateway mount, exact loopback publication, correct-host response and wrong-host rejection; compares imported site to generated site |
-| `check_ledgeros_site` | Candidate Caddy route and imported copy, using the helper above |
+| `check_ledgeros_site candidate` | Validate the separate candidate tree and compare its site with the generated source through Step 9 |
+| `check_ledgeros_site live` | Validate the on-disk production tree after promotion in Step 10, before service activation |
 | Local Caddy admin JSON piped to `preflight.py --config-only --caddy-json --imported-site ...` | Effective active route; Step 10 includes full command |
 
 `--config-only` and `--running` are mutually exclusive. `--caddy-json` expects JSON on stdin. The check requires one route for the installed exact name to 127.0.0.1:18080; it does not certify every TLS, proxy header or network rule. Never dump the full JSON to a public log. The imported-site check compares bytes: merge reviewed customizations into the installed fragment and then install that same fragment. For a mismatch, use the explicit change/adoption procedure or correct the identified stale file with owner review, not broad allowed hosts. Running preflight tests relevant settings but not every application security property, accounting accuracy, migrations, backups, public certificate trust or automatic renewal.

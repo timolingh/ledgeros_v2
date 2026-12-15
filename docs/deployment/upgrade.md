@@ -8,10 +8,9 @@
 
 ### Prepare the recovery point
 
-Record old name, release, DNS, proxy and client URLs. Arrange a maintenance window; pause users/integrations and scheduled backups. [Capture a frozen recovery checkpoint](backup-and-recovery.md#133-capture-a-recovery-checkpoint). Keep `db` running, `web` and `gateway` stopped. Select the approved release containing the Issue #52 installer. Define `dc` directly if the old installation has no helper:
+Record old name, release, DNS, proxy and client URLs. Arrange a maintenance window and pause users, integrations and scheduled backups. If the old installation has no helper, define `dc` first with `dc() { /srv/ledgeros/ops/compose.sh "$@"; }`. [Capture a frozen recovery checkpoint](backup-and-recovery.md#133-capture-a-recovery-checkpoint). Keep `db` running, `web` and `gateway` stopped. Select the approved release containing the Issue #52 installer. Save the current files before adoption:
 
 ```bash
-dc() { /srv/ledgeros/ops/compose.sh "$@"; }
 SAVED=$(mktemp -d /srv/ledgeros/backups/hostname-XXXXXXXX)
 printf '%s\n' "${SAVED:?}"
 cp -a /srv/ledgeros/ops "$SAVED/ops"
@@ -39,11 +38,27 @@ install -m 0700 "$TEMPLATES/preflight.py" /srv/ledgeros/ops/preflight.py
 
 For an existing boot unit, inspect `systemctl cat ledgeros.service` and find the installed ops copy with `find /srv/ledgeros/ops -name ledgeros.service -print`. Review both against the approved template. In the `[Service]` section of each real installed unit, merge `ExecStartPre=/usr/bin/python3 /srv/ledgeros/ops/preflight.py --config-only` if not already present; preserve local settings. Edit each actual path with Nano, verify `systemd-analyze verify /etc/systemd/system/ledgeros.service` and `systemctl daemon-reload`. Docker restart policies and Caddy may start independently; maintain the coordinated maintenance window.
 
-Record the approved name, verify internal DNS and public challenge alias using [prerequisites](prerequisites.md#phase-4-configure-internal-dns-and-network-access) and [public DNS](dns-and-certificates.md#phase-5-establish-public-certificate-validation-and-authorize-caddy). Keep the old records for rollback. For adoption use the existing corrected, working hostname. For an actual change also update the operator helper's DNS parameters, Caddy project/target if necessary and client URLs. Use one installer invocation at a time.
+Verify the proposed DNS name **before** changing the installation. For adoption enter the working, manually corrected name. For a rename keep the old records available for rollback. Use the [internal DNS](prerequisites.md#phase-4-configure-internal-dns-and-network-access) and [public delegation](dns-and-certificates.md#phase-5-establish-public-certificate-validation-and-authorize-caddy) procedures to prepare the approved records. The normal helper reads the old name or fails on a legacy installation. Use the following independent variables for these checks, substituting your actual worksheet values.
 
 ```bash
-APP_HOST=ledgeros.example.net
-python3 /srv/ledgeros/release/deploy/ubuntu/setup.py --change-hostname "${APP_HOST:?}"
+PROPOSED_HOST=ledgeros.example.net
+PROPOSED_TARGET=ledgeros.acme.example.net
+dig @8.8.8.8 +short CNAME "_acme-challenge.${PROPOSED_HOST:?}"
+```
+
+Require the exact proposed target with its final dot. From approved LAN and VPN clients set the same proposed name in each terminal and check internal resolution.
+
+```bash
+PROPOSED_HOST=ledgeros.example.net
+dig +short A "${PROPOSED_HOST:?}"
+dig +short AAAA "${PROPOSED_HOST:?}"
+```
+
+Require the approved private IPv4 and no unintended IPv6 answer. Stop on any mismatch. Back in the original Ubuntu root shell, confirm the selected name and target, then run the installer once.
+
+```bash
+printf '%s\n' "${PROPOSED_HOST:?}" "${PROPOSED_TARGET:?}"
+python3 /srv/ledgeros/release/deploy/ubuntu/setup.py --change-hostname "${PROPOSED_HOST:?}"
 APP_HOST=$(cat /srv/ledgeros/ops/hostname)
 printf '%s\n' "$APP_HOST"
 cmp "$SAVED/ops/runtime.env" /srv/ledgeros/ops/runtime.env
@@ -54,14 +69,23 @@ Require the selected name, silent `cmp` and `Preflight passed`. The installer re
 
 ### Activate and verify the reviewed change
 
-Use [Caddy preparation](dns-and-certificates.md#phase-6-prepare-the-shared-host-caddy-service) to review and install only the generated site (byte-identical to the installed fragment; merge reviewed customizations into the source first), include `ACME_EMAIL` in its systemd environment and validate the candidate. Reload `/root/ledgeros-site.sh` after updating any site variables; if absent create it using [shell conventions](configuration-reference.md#shell-conventions). Recreate web before gateway:
+Create or update the [operator helper](configuration-reference.md#shell-conventions) with the approved DNS parameters and the current two-mode `check_ledgeros_site` function, then reload it. Confirm the newly derived challenge owner and target before proceeding.
+
+```bash
+. /root/ledgeros-site.sh
+test "$APP_HOST" = "${PROPOSED_HOST,,}"
+test "$ACME_DNS_TARGET" = "${PROPOSED_TARGET:?}"
+dig @8.8.8.8 +short CNAME "$CHALLENGE_NAME"
+```
+
+Require both tests to exit zero and the same CNAME as above. Follow [Caddy preparation](dns-and-certificates.md#phase-6-prepare-the-shared-host-caddy-service) to review the project, target and `ACME_EMAIL` and validate the separate candidate tree. Preserve the live site until Step 10. Recreate web before gateway:
 
 ```bash
 dc up -d --no-deps --no-build --pull never --force-recreate --wait web
 dc run --rm --no-deps gateway nginx -t
 dc up -d --no-deps --no-build --pull never --force-recreate --wait gateway
 python3 /srv/ledgeros/ops/preflight.py --running \
-  --imported-site /etc/caddy/sites/ledgeros.caddy
+  --imported-site /etc/ledgeros-candidate/sites/ledgeros.caddy
 ```
 
 Require healthy web, successful Nginx test and `Preflight passed`. If changing the name or credential, coordinate the isolated [staging issuance test](dns-and-certificates.md#phase-9-test-dns-authorization-in-isolated-caddy-staging) with fresh isolated test storage, preserving old evidence and avoiding concurrent challenge writers. Follow [production activation](../deployment-manual.md#10-activate-trusted-https) for the reviewed reload/restart. Verify trusted HTTPS, browser login, assets, actual DNS, approved/denied access and accounting checkpoint. Update integration URLs, bookmarks and monitoring; retire old DNS only with owner approval after cutover. Resume writes and backups only when the operator/accounting owner approves.
@@ -107,7 +131,7 @@ git -C /srv/ledgeros/release checkout YOUR_APPROVED_REVISION
 git -C /srv/ledgeros/release rev-parse HEAD
 ```
 
-If the status command shows uncommitted changes, stop and resolve them before checkout; do not discard them. Record the selected commit. Compare changed templates with installed files in `/srv/ledgeros/ops` and apply reviewed changes explicitly. Use `git -C /srv/ledgeros/release diff OLD_APPROVED_COMMIT NEW_APPROVED_COMMIT -- deploy/ubuntu` with actual revision IDs to review changes; compare specific non-secret files with `diff -u` locally, accounting for rendered paths. Do not diff or publish runtime secrets. Repeat the shipped preflight and the [candidate Caddy checks](dns-and-certificates.md#66-verify-the-effective-configuration-before-activation). When migrating from pre-#52 files, follow the explicit hostname adoption procedure in this chapter first; do not overwrite them with unrendered templates. Do not copy templates containing unrendered paths directly over installed configuration. Rerunning setup does not update existing files.
+If the status command shows uncommitted changes, stop and resolve them before checkout; do not discard them. Record the selected commit. Compare changed templates with installed files in `/srv/ledgeros/ops` and apply reviewed changes explicitly. Use `git -C /srv/ledgeros/release diff OLD_APPROVED_COMMIT NEW_APPROVED_COMMIT -- deploy/ubuntu` with actual revision IDs to review changes; compare specific non-secret files with `diff -u` locally, accounting for rendered paths. Do not diff or publish runtime secrets. Repeat the shipped preflight and `check_ledgeros_site live` for unchanged proxy settings. For a proxy change prepare a current [candidate tree](dns-and-certificates.md#65-prepare-the-site-fragment-and-main-caddyfile) and follow Phase 10 for promotion. When migrating from pre-#52 files, follow the explicit hostname adoption procedure in this chapter first; do not overwrite them with unrendered templates. Do not copy templates containing unrendered paths directly over installed configuration. Rerunning setup does not update existing files.
 
 #### Build and check the new image
 

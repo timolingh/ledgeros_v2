@@ -406,18 +406,32 @@ The standard service uses persistent data under `/var/lib/caddy/.local/share/cad
 
 ### 6.5 Prepare the site fragment and main Caddyfile
 
-**Location:** Ubuntu / root, Caddy owner. The installed source is `/srv/ledgeros/ops/ledgeros.caddy`; Caddy reads the imported host copy `/etc/caddy/sites/ledgeros.caddy`. The hostname-aware installer generates the source. Do not edit its hostname. Review it against `ops/hostname` and use preflight before copying; for an existing deployment use [hostname adoption](upgrade.md#change-or-adopt-a-hostname). For an existing imported site, first back it up outside the import directory and review/merge its customizations into the source with the Caddy owner. For a fresh site or after approved review:
+**Location:** Ubuntu root with the Caddy owner. Build a separate copy under `/etc/ledgeros-candidate`. Until Phase 10 keep the production Caddyfile and its imports in place so an unrelated reload or reboot cannot activate the proposed site.
+
+These commands assume the standard service user, a regular Caddyfile and relative `import sites/*.caddy`. Check the current imports with the owner first. For symlinks, absolute imports, nested dependencies or custom layouts, have the owner prepare an equivalent isolated tree and adapt the helper paths. Confirm that no live import includes the candidate directory. For an existing LedgerOS site, follow [hostname adoption](upgrade.md#change-or-adopt-a-hostname) and merge reviewed local customizations into the generated source before copying.
 
 ```bash
+python3 /srv/ledgeros/ops/preflight.py --config-only
 head -n 1 /srv/ledgeros/ops/ledgeros.caddy
 grep -nE 'dns |gcp_project|override_domain|reverse_proxy' \
   /srv/ledgeros/ops/ledgeros.caddy
-install -d -o root -g caddy -m 0750 /etc/caddy/sites
-install -o root -g caddy -m 0640 /srv/ledgeros/ops/ledgeros.caddy \
-  /etc/caddy/sites/ledgeros.caddy
 ```
 
-The first line must be the approved hostname followed by `{`. If the imported file already exists, review and back it up **before running the install command**; preserve shared-site customizations by merging reviewed changes into the generated installed source, not a divergent imported copy. Preflight requires the copies to match byte-for-byte. Never keep backups in the import directory. Illustrative generated site (do not type or replace it; its hostname is supplied by setup and environment placeholders remain literal):
+Require a successful check, the approved hostname followed by `{`, the DNS settings below and the loopback backend. Create a new candidate once. If the directory already exists, stop and inspect it. Resume with the reviewed files or archive the previous tree outside all imports before starting over.
+
+```bash
+mkdir -m 0750 /etc/ledgeros-candidate
+chown root:caddy /etc/ledgeros-candidate
+install -d -o root -g caddy -m 0750 /etc/ledgeros-candidate/sites
+install -o root -g caddy -m 0640 /etc/caddy/Caddyfile /etc/ledgeros-candidate/Caddyfile
+if [ -d /etc/caddy/sites ]; then
+  cp -a /etc/caddy/sites/. /etc/ledgeros-candidate/sites/
+fi
+install -o root -g caddy -m 0640 /srv/ledgeros/ops/ledgeros.caddy \
+  /etc/ledgeros-candidate/sites/ledgeros.caddy
+```
+
+Illustrative generated site (do not type or replace it; its hostname is supplied by setup and environment placeholders remain literal):
 
 ```caddyfile
 ledgeros.example.net {
@@ -432,13 +446,10 @@ ledgeros.example.net {
 }
 ```
 
-Confirm the site uses the correct host, module, target variable and loopback backend; `resolvers` must be reachable per Phase 4. If using a different approved resolver, it must see public DNS and be tested. Back up the main file to a protected location, inspect and edit:
+Confirm the site uses the correct host, module, target variable and loopback backend; `resolvers` must be reachable per Phase 4. If using a different approved resolver, it must see public DNS and be tested. Edit the candidate main file only.
 
 ```bash
-install -d -m 0700 /root/caddy-config-backup
-# Choose a unique backup name if this file already exists.
-cp -a /etc/caddy/Caddyfile /root/caddy-config-backup/Caddyfile.before
-nano /etc/caddy/Caddyfile
+nano /etc/ledgeros-candidate/Caddyfile
 ```
 
 For a **fresh dedicated proxy**, replace the entire stock Caddyfile, including the stock `:80` block, with the following. Substitute the actual contact and private address. Preserve the single global block and import outside it.
@@ -456,7 +467,7 @@ For a **fresh dedicated proxy**, replace the entire stock Caddyfile, including t
 import sites/*.caddy
 ```
 
-For an existing shared proxy, do not replace its main file or blindly apply global options: merge the reviewed import/site and coordinate bind, protocol, redirect and admin settings with owner. The private IPv4 bind, no LedgerOS public HTTP listener, and loopback administration must be maintained. Other sites' policies must remain intact; assess how global options affect them. Caddyfile whitespace warning alone is not fatal; if desired, `caddy fmt --diff /etc/caddy/Caddyfile` previews formatting, with reviewed file changes only.
+For an existing shared proxy, work in the candidate copy and preserve the existing sites. Merge the reviewed import/site and coordinate bind, protocol, redirect and admin settings with owner. The private IPv4 bind, no LedgerOS public HTTP listener, and loopback administration must be maintained. Other sites' policies must remain intact; assess how global options affect them. Caddyfile whitespace warning alone is not fatal; if desired, `caddy fmt --diff /etc/ledgeros-candidate/Caddyfile` previews formatting, with reviewed file changes only.
 
 ### 6.6 Verify the effective configuration before activation
 
@@ -465,15 +476,15 @@ For an existing shared proxy, do not replace its main file or blindly apply glob
 ```bash
 . /root/ledgeros-site.sh
 cat /srv/ledgeros/ops/hostname
-grep -nF 'import sites/*.caddy' /etc/caddy/Caddyfile
+grep -nF 'import sites/*.caddy' /etc/ledgeros-candidate/Caddyfile
 python3 /srv/ledgeros/ops/preflight.py --config-only \
-  --imported-site /etc/caddy/sites/ledgeros.caddy
-check_ledgeros_site
+  --imported-site /etc/ledgeros-candidate/sites/ledgeros.caddy
+check_ledgeros_site candidate
 ```
 
 For the default import expect the import line, canonical name, and two successful configuration checks. An alternative import is acceptable only when reviewed and the actual route and imported file are checked with matching paths. The candidate check adapts the complete Caddyfile as the service user with the service environment and checks one route for the canonical hostname to the loopback backend. It neither starts the site nor demonstrates DNS API authorization. If it fails, inspect the named file, stale site imports or service environment; fix through the generated config and shared proxy review, not additional conflicting site blocks. Repeat immediately before staging and production activation.
 
-**Gate 6:** module, environment, protected credential, imported site and candidate route verified. Return to [Step 7](../deployment-manual.md#7-initialize-the-application).
+**Gate 6:** module, environment, protected credential, candidate site and candidate route verified. Return to [Step 7](../deployment-manual.md#7-initialize-the-application).
 
 
 ## Phase 9. Test DNS authorization in isolated Caddy staging
@@ -494,18 +505,20 @@ Use the generated staging fragment (it already contains the canonical hostname a
 
 ```bash
 . /root/ledgeros-site.sh
-check_ledgeros_site
+check_ledgeros_site candidate
 install -d -o caddy -g caddy -m 0700 /var/lib/ledgeros-acme-staging
 install -d -o caddy -g caddy -m 0700 \
   /var/lib/ledgeros-acme-staging/data /var/lib/ledgeros-acme-staging/config
 install -o root -g caddy -m 0640 /srv/ledgeros/ops/staging.caddy \
   /var/lib/ledgeros-acme-staging/Caddyfile
-head -n 8 /var/lib/ledgeros-acme-staging/Caddyfile
-grep -nF "$APP_HOST:18443" /var/lib/ledgeros-acme-staging/Caddyfile
+grep -Fx "${APP_HOST:?}:18443 {" /var/lib/ledgeros-acme-staging/Caddyfile
+grep -E '^[[:space:]]*bind[[:space:]]+127[.]0[.]0[.]1$' /var/lib/ledgeros-acme-staging/Caddyfile
+grep -E '^[[:space:]]*ca[[:space:]]+https://acme-staging-v02[.]api[.]letsencrypt[.]org/directory$' \
+  /var/lib/ledgeros-acme-staging/Caddyfile
 runuser -u caddy -- test -r /var/lib/ledgeros-acme-staging/Caddyfile
 ```
 
-Require the exact name/port, `bind 127.0.0.1`, staging CA, readable file and successful candidate check. The generated fragment intentionally uses a separate untrusted staging chain. Do not install the staging root into client trust stores. See [Let's Encrypt staging](https://letsencrypt.org/docs/staging-environment/). Separate XDG storage keeps production account/certificates untouched. On a shared proxy with an active production renewal, coordinate timing before starting.
+Require the exact name/port, `bind 127.0.0.1`, `ca https://acme-staging-v02.api.letsencrypt.org/directory`, readable file and successful candidate check. Stop before starting the service if any check fails. The generated fragment intentionally uses a separate untrusted staging chain. Do not install the staging root into client trust stores. See [Let's Encrypt staging](https://letsencrypt.org/docs/staging-environment/). Separate XDG storage keeps production account/certificates untouched. On a shared proxy with an active production renewal, coordinate timing before starting.
 
 ### 9.2 Validate and start the transient service
 
@@ -619,7 +632,8 @@ Load the [operator helper](configuration-reference.md#shell-conventions) if in a
 
 ```bash
 head -n 1 /srv/ledgeros/ops/ledgeros.caddy
-head -n 1 /etc/caddy/sites/ledgeros.caddy
+head -n 1 /etc/ledgeros-candidate/sites/ledgeros.caddy
+check_ledgeros_site candidate
 grep -E '^(GCP_PROJECT|ACME_DNS_TARGET|ACME_EMAIL)=' /etc/caddy/cloud-dns.env
 readlink -f /usr/bin/caddy
 /usr/bin/caddy list-modules | grep -Fx dns.providers.googleclouddns
@@ -627,7 +641,49 @@ systemctl cat caddy.service
 systemctl daemon-reload
 ```
 
-Both site files must name `APP_HOST`, not an old suffix. Env must match Phase 5. Selected executable must be reviewed custom build (or reviewed existing binary with module). Repeat 6.6 including the candidate Caddy check and service-user validation. For site drift, use preflight to identify the mismatch and reinstall the reviewed generated fragment (merge approved customizations into the source first); no request for an incorrect name. If Caddy was previously started with wrong hostname, coordinate stopping/reloading that failed configuration to avoid repeated bad challenges. Do not change DNS to satisfy a mistaken hostname. If any other service uses Caddy, preserve it and consult owner.
+Require the approved hostname on both lines, successful candidate validation, matching worksheet settings and the reviewed module-enabled binary. Coordinate a change window with the proxy owner and pause other configuration changes and reloads through activation. Compare the candidate with the current production files locally. Keep any sensitive output private.
+
+```bash
+diff -u /etc/caddy/Caddyfile /etc/ledgeros-candidate/Caddyfile
+if [ -d /etc/caddy/sites ]; then
+  diff -qr /etc/caddy/sites /etc/ledgeros-candidate/sites
+fi
+```
+
+Exit 1 means differences to review. Stop on read errors. Expect only the approved main-file changes and LedgerOS site. If another site changed, incorporate the current files into the candidate and repeat Phase 6.6 before continuing. Save rollback copies outside the import directory and record the printed path.
+
+```bash
+CADDY_SAVED=$(mktemp -d /root/ledgeros-caddy-XXXXXXXX)
+printf '%s\n' "${CADDY_SAVED:?}"
+cp -a /etc/caddy/Caddyfile "$CADDY_SAVED/Caddyfile"
+if [ -f /etc/caddy/sites/ledgeros.caddy ]; then
+  cp -a /etc/caddy/sites/ledgeros.caddy "$CADDY_SAVED/ledgeros.caddy"
+fi
+```
+
+After confirming the backup, promote only the LedgerOS fragment. For a fresh dedicated proxy also install the reviewed candidate Caddyfile. On a shared proxy the owner merges only the approved main-file edits, if any, using `nano /etc/caddy/Caddyfile`.
+
+```bash
+if [ ! -d /etc/caddy/sites ]; then
+  install -d -o root -g caddy -m 0750 /etc/caddy/sites
+fi
+install -o root -g caddy -m 0640 /etc/ledgeros-candidate/sites/ledgeros.caddy \
+  /etc/caddy/sites/ledgeros.caddy
+```
+
+Fresh dedicated proxy only:
+
+```bash
+install -o root -g caddy -m 0640 /etc/ledgeros-candidate/Caddyfile /etc/caddy/Caddyfile
+```
+
+On both paths validate the actual files as the service user before activation.
+
+```bash
+check_ledgeros_site live
+```
+
+Require `Configuration checks passed`. On failure stop, restore the saved main file and prior LedgerOS fragment (move a newly added fragment outside the import directory if previously absent), and have the owner validate the restored configuration before releasing the change window. On success continue with [Step 10](../deployment-manual.md#10-activate-trusted-https) at `systemctl enable` or follow 10.2 below once.
 
 ### 10.2 Enable and apply the correct service action
 
