@@ -1,3 +1,5 @@
+> Historical archive. Claims and examples reflect their original context. Run embedded commands from the repository root only in disposable test environments. See [archive index](../../INDEX.md).
+
 # Epic 9 Decision Record
 
 ## Purpose
@@ -26,11 +28,11 @@ Capture the agreed scope for the next work package so implementation stays align
 
 ## Traceability
 
-- Existing Django auth/admin flow: `apps/accounting/admin.py`
-- Audit trail model: `apps/accounting/models/audit.py`
-- Successful action audit helper: `apps/accounting/services/audit.py`
-- Failed API authentication audit events: `apps/accounting/api/authentication.py`
-- Failed Django login audit hook: `apps/accounting/signals.py`
+- Existing Django auth/admin flow: [apps/accounting/admin.py](../../../apps/accounting/admin.py)
+- Audit trail model: [apps/accounting/models/audit.py](../../../apps/accounting/models/audit.py)
+- Successful action audit helper: [apps/accounting/services/audit.py](../../../apps/accounting/services/audit.py)
+- Failed API authentication audit events: [apps/accounting/api/authentication.py](../../../apps/accounting/api/authentication.py)
+- Failed Django login audit hook: [apps/accounting/signals.py](../../../apps/accounting/signals.py)
 
 ## Deferred
 

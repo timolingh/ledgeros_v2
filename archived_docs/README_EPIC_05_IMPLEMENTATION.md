@@ -1,3 +1,5 @@
+> Historical archive. Claims and examples reflect their original context. Run embedded commands from the repository root only in disposable test environments. See [archive index](INDEX.md).
+
 # LedgerOS Epic 5 API Ingestion and Config-Managed Integration Implementation
 
 This document describes the Epic 5 implementation for LedgerOS, building on the foundational accounting core from Epic 1, the AR/AP workflows from Epic 2, the banking flows from Epic 3, and the reporting/tax work from Epic 4.
@@ -61,20 +63,20 @@ apps/accounting/
 
 | Requirement | Source | Status | Code location | Test / manual check |
 |---|---|---|---|---|
-| Submit accounting events via API | Epic 5 / PRD API-001 | Implemented | `apps/accounting/api/views.py`, `apps/accounting/services/api_ingestion.py` | `apps/accounting/tests/test_api_ingestion.py` |
-| Require idempotency key | Epic 5 / PRD API-002 | Implemented | `apps/accounting/services/api_ingestion.py` | `apps/accounting/tests/test_api_ingestion.py` |
-| Handle duplicate idempotency key | Epic 5 / PRD API-003 | Implemented | `apps/accounting/models/integration.py`, `apps/accounting/services/api_ingestion.py` | `apps/accounting/tests/test_api_ingestion.py` |
-| Validate event schema | Epic 5 / PRD API-004 | Implemented | `apps/accounting/api/ingestion_serializers.py` | `apps/accounting/tests/test_api_ingestion.py` |
-| Validate accounting mappings | Epic 5 / PRD API-005 | Implemented | `apps/accounting/api/ingestion_serializers.py`, `apps/accounting/services/api_ingestion.py` | `apps/accounting/tests/test_api_ingestion.py` |
-| Validate permissions and scopes | Epic 5 / PRD API-006, APIAUTH-003, APIAUTH-007 | Implemented | `apps/accounting/api/authentication.py`, `apps/accounting/api/views.py` | `apps/accounting/tests/test_api_ingestion.py` |
-| Return posting result | Epic 5 / PRD API-007 | Implemented | `apps/accounting/services/api_ingestion.py` | `apps/accounting/tests/test_api_ingestion.py` |
-| Store external reference | Epic 5 / PRD API-008, AR-011, AR-012 | Implemented | `apps/accounting/models/ar_ap.py`, `apps/accounting/services/api_ingestion.py` | `apps/accounting/tests/test_api_ingestion.py` |
-| Expose event status through replayable API record | Epic 5 / PRD API-009 | Implemented | `apps/accounting/models/integration.py`, `apps/accounting/services/api_ingestion.py` | `apps/accounting/tests/test_api_ingestion.py` |
-| YAML API client configuration | Epic 5 / PRD APIAUTH-001, APIAUTH-013, CONFIG-020 | Implemented | `apps/accounting/services/api_ingestion.py` | `apps/accounting/tests/test_api_ingestion.py` |
-| HMAC write authentication | Epic 5 / PRD APIAUTH-005 | Implemented | `apps/accounting/api/authentication.py` | `apps/accounting/tests/test_api_ingestion.py` |
-| Validate timestamp and nonce | Epic 5 / PRD APIAUTH-006, NFR-SEC-008 | Implemented | `apps/accounting/api/authentication.py`, `apps/accounting/models/integration.py` | `apps/accounting/tests/test_api_ingestion.py` |
-| Preserve external invoice numbers | Epic 5 / PRD AR-011, AR-012 | Implemented | `apps/accounting/models/ar_ap.py`, `apps/accounting/services/api_ingestion.py` | `apps/accounting/tests/test_api_ingestion.py` |
-| Support invoice, bill, payment, credit, and refund API families | Epic 5 / PRD API contract | Implemented | `apps/accounting/api/views.py`, `apps/accounting/api/ingestion_serializers.py` | `apps/accounting/tests/test_api_ingestion.py` |
+| Submit accounting events via API | Epic 5 / PRD API-001 | Implemented | [apps/accounting/api/views.py](../apps/accounting/api/views.py), [apps/accounting/services/api_ingestion.py](../apps/accounting/services/api_ingestion.py) | [apps/accounting/tests/test_api_ingestion.py](../apps/accounting/tests/test_api_ingestion.py) |
+| Require idempotency key | Epic 5 / PRD API-002 | Implemented | [apps/accounting/services/api_ingestion.py](../apps/accounting/services/api_ingestion.py) | [apps/accounting/tests/test_api_ingestion.py](../apps/accounting/tests/test_api_ingestion.py) |
+| Handle duplicate idempotency key | Epic 5 / PRD API-003 | Implemented | [apps/accounting/models/integration.py](../apps/accounting/models/integration.py), [apps/accounting/services/api_ingestion.py](../apps/accounting/services/api_ingestion.py) | [apps/accounting/tests/test_api_ingestion.py](../apps/accounting/tests/test_api_ingestion.py) |
+| Validate event schema | Epic 5 / PRD API-004 | Implemented | [apps/accounting/api/ingestion_serializers.py](../apps/accounting/api/ingestion_serializers.py) | [apps/accounting/tests/test_api_ingestion.py](../apps/accounting/tests/test_api_ingestion.py) |
+| Validate accounting mappings | Epic 5 / PRD API-005 | Implemented | [apps/accounting/api/ingestion_serializers.py](../apps/accounting/api/ingestion_serializers.py), [apps/accounting/services/api_ingestion.py](../apps/accounting/services/api_ingestion.py) | [apps/accounting/tests/test_api_ingestion.py](../apps/accounting/tests/test_api_ingestion.py) |
+| Validate permissions and scopes | Epic 5 / PRD API-006, APIAUTH-003, APIAUTH-007 | Implemented | [apps/accounting/api/authentication.py](../apps/accounting/api/authentication.py), [apps/accounting/api/views.py](../apps/accounting/api/views.py) | [apps/accounting/tests/test_api_ingestion.py](../apps/accounting/tests/test_api_ingestion.py) |
+| Return posting result | Epic 5 / PRD API-007 | Implemented | [apps/accounting/services/api_ingestion.py](../apps/accounting/services/api_ingestion.py) | [apps/accounting/tests/test_api_ingestion.py](../apps/accounting/tests/test_api_ingestion.py) |
+| Store external reference | Epic 5 / PRD API-008, AR-011, AR-012 | Implemented | [apps/accounting/models/ar_ap.py](../apps/accounting/models/ar_ap.py), [apps/accounting/services/api_ingestion.py](../apps/accounting/services/api_ingestion.py) | [apps/accounting/tests/test_api_ingestion.py](../apps/accounting/tests/test_api_ingestion.py) |
+| Expose event status through replayable API record | Epic 5 / PRD API-009 | Implemented | [apps/accounting/models/integration.py](../apps/accounting/models/integration.py), [apps/accounting/services/api_ingestion.py](../apps/accounting/services/api_ingestion.py) | [apps/accounting/tests/test_api_ingestion.py](../apps/accounting/tests/test_api_ingestion.py) |
+| YAML API client configuration | Epic 5 / PRD APIAUTH-001, APIAUTH-013, CONFIG-020 | Implemented | [apps/accounting/services/api_ingestion.py](../apps/accounting/services/api_ingestion.py) | [apps/accounting/tests/test_api_ingestion.py](../apps/accounting/tests/test_api_ingestion.py) |
+| HMAC write authentication | Epic 5 / PRD APIAUTH-005 | Implemented | [apps/accounting/api/authentication.py](../apps/accounting/api/authentication.py) | [apps/accounting/tests/test_api_ingestion.py](../apps/accounting/tests/test_api_ingestion.py) |
+| Validate timestamp and nonce | Epic 5 / PRD APIAUTH-006, NFR-SEC-008 | Implemented | [apps/accounting/api/authentication.py](../apps/accounting/api/authentication.py), [apps/accounting/models/integration.py](../apps/accounting/models/integration.py) | [apps/accounting/tests/test_api_ingestion.py](../apps/accounting/tests/test_api_ingestion.py) |
+| Preserve external invoice numbers | Epic 5 / PRD AR-011, AR-012 | Implemented | [apps/accounting/models/ar_ap.py](../apps/accounting/models/ar_ap.py), [apps/accounting/services/api_ingestion.py](../apps/accounting/services/api_ingestion.py) | [apps/accounting/tests/test_api_ingestion.py](../apps/accounting/tests/test_api_ingestion.py) |
+| Support invoice, bill, payment, credit, and refund API families | Epic 5 / PRD API contract | Implemented | [apps/accounting/api/views.py](../apps/accounting/api/views.py), [apps/accounting/api/ingestion_serializers.py](../apps/accounting/api/ingestion_serializers.py) | [apps/accounting/tests/test_api_ingestion.py](../apps/accounting/tests/test_api_ingestion.py) |
 | Docker validation path | Epic 5 / Epic guardrails | Implemented | `docker-compose.yml`, project Docker config | Manual commands below |
 | Bank events | Epic 5 / Epic decision | Deferred | N/A | Deferred to a later epic or API expansion |
 

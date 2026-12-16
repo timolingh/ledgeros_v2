@@ -1,0 +1,18 @@
+{
+	email {$ACME_EMAIL}
+	admin off
+	auto_https disable_redirects
+}
+
+@HOSTNAME@:18443 {
+	bind 127.0.0.1
+	tls {
+		ca https://acme-staging-v02.api.letsencrypt.org/directory
+		dns googleclouddns {
+			gcp_project {$GCP_PROJECT}
+		}
+		dns_challenge_override_domain {$ACME_DNS_TARGET}
+		resolvers 8.8.8.8 8.8.4.4
+	}
+	respond "staging certificate test"
+}

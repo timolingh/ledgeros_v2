@@ -1,3 +1,5 @@
+> Historical archive. Claims and examples reflect their original context. Run embedded commands from the repository root only in disposable test environments. See [archive index](INDEX.md).
+
 # Epic 5 API Contract
 
 This document captures the stable business contract for Epic 5 without forcing a transport decision too early.

@@ -1,0 +1,997 @@
+[
+  {
+    "requirement_id": "AP-001",
+    "primary_specification": "docs/PRD.md#documents",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "AP-002",
+    "primary_specification": "docs/PRD.md#documents",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "AP-003",
+    "primary_specification": "docs/PRD.md#documents",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "AP-004",
+    "primary_specification": "docs/PRD.md#documents",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "AP-005",
+    "primary_specification": "docs/PRD.md#documents",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "AP-006",
+    "primary_specification": "docs/PRD.md#documents",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "AP-007",
+    "primary_specification": "docs/PRD.md#documents",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "AP-008",
+    "primary_specification": "docs/PRD.md#reports",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "API-001",
+    "primary_specification": "docs/PRD.md#integration",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "API-002",
+    "primary_specification": "docs/PRD.md#integration",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "API-003",
+    "primary_specification": "docs/PRD.md#integration",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "API-004",
+    "primary_specification": "docs/PRD.md#integration",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "API-005",
+    "primary_specification": "docs/PRD.md#integration",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "API-006",
+    "primary_specification": "docs/PRD.md#integration",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "API-007",
+    "primary_specification": "docs/PRD.md#integration",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "API-008",
+    "primary_specification": "docs/PRD.md#integration",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "API-009",
+    "primary_specification": "docs/PRD.md#audit",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "API-010",
+    "primary_specification": "docs/PRD.md#scope",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "API-011",
+    "primary_specification": "docs/PRD.md#integration",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "API-012",
+    "primary_specification": "docs/PRD.md#integration",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "API-013",
+    "primary_specification": "docs/PRD.md#integration",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "APIAUTH-001",
+    "primary_specification": "docs/PRD.md#integration",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "APIAUTH-002",
+    "primary_specification": "docs/PRD.md#integration",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "APIAUTH-003",
+    "primary_specification": "docs/PRD.md#integration",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "APIAUTH-004",
+    "primary_specification": "docs/PRD.md#integration",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "APIAUTH-005",
+    "primary_specification": "docs/PRD.md#integration",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "APIAUTH-006",
+    "primary_specification": "docs/PRD.md#integration",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "APIAUTH-007",
+    "primary_specification": "docs/PRD.md#integration",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "APIAUTH-008",
+    "primary_specification": "docs/PRD.md#integration",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "APIAUTH-009",
+    "primary_specification": "docs/PRD.md#integration",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "APIAUTH-010",
+    "primary_specification": "docs/PRD.md#integration",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "APIAUTH-011",
+    "primary_specification": "docs/PRD.md#integration",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "APIAUTH-012",
+    "primary_specification": "docs/PRD.md#scope",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "APIAUTH-013",
+    "primary_specification": "docs/PRD.md#integration",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "APIAUTH-014",
+    "primary_specification": "docs/PRD.md#integration",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "APIAUTH-015",
+    "primary_specification": "docs/PRD.md#integration",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "AR-001",
+    "primary_specification": "docs/PRD.md#documents",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "AR-002",
+    "primary_specification": "docs/PRD.md#documents",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "AR-003",
+    "primary_specification": "docs/PRD.md#documents",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "AR-004",
+    "primary_specification": "docs/PRD.md#documents",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "AR-005",
+    "primary_specification": "docs/PRD.md#documents",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "AR-006",
+    "primary_specification": "docs/PRD.md#documents",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "AR-007",
+    "primary_specification": "docs/PRD.md#documents",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "AR-008",
+    "primary_specification": "docs/PRD.md#documents",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "AR-009",
+    "primary_specification": "docs/PRD.md#reports",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "AR-010",
+    "primary_specification": "docs/PRD.md#documents",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "AR-011",
+    "primary_specification": "docs/PRD.md#documents",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "AR-012",
+    "primary_specification": "docs/PRD.md#documents",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "AUDIT-001",
+    "primary_specification": "docs/PRD.md#audit",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "AUDIT-002",
+    "primary_specification": "docs/PRD.md#audit",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "AUDIT-003",
+    "primary_specification": "docs/PRD.md#audit",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "AUDIT-004",
+    "primary_specification": "docs/PRD.md#audit",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "BANK-001",
+    "primary_specification": "docs/PRD.md#banking",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "BANK-002",
+    "primary_specification": "docs/PRD.md#setup",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "BANK-003",
+    "primary_specification": "docs/PRD.md#banking",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "BANK-004",
+    "primary_specification": "docs/PRD.md#banking",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "BANK-005",
+    "primary_specification": "docs/PRD.md#banking",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "BANK-006",
+    "primary_specification": "docs/PRD.md#banking",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "BANK-007",
+    "primary_specification": "docs/PRD.md#banking",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "BASIS-001",
+    "primary_specification": "docs/PRD.md#setup",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "BASIS-002",
+    "primary_specification": "docs/PRD.md#reports",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "BASIS-003",
+    "primary_specification": "docs/PRD.md#reports",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "BASIS-004",
+    "primary_specification": "docs/PRD.md#reports",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "BASIS-005",
+    "primary_specification": "docs/PRD.md#reports",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "BASIS-006",
+    "primary_specification": "docs/PRD.md#reports",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "BASIS-007",
+    "primary_specification": "docs/PRD.md#reports",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "BASIS-008",
+    "primary_specification": "docs/PRD.md#reports",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "BASIS-009",
+    "primary_specification": "docs/PRD.md#reports",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "CONFIG-001",
+    "primary_specification": "docs/PRD.md#quality",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "CONFIG-002",
+    "primary_specification": "docs/PRD.md#quality",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "CONFIG-003",
+    "primary_specification": "docs/PRD.md#quality",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "CONFIG-004",
+    "primary_specification": "docs/PRD.md#setup",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "CONFIG-005",
+    "primary_specification": "docs/PRD.md#setup",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "CONFIG-006",
+    "primary_specification": "docs/PRD.md#audit",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "CONFIG-007",
+    "primary_specification": "docs/PRD.md#setup",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "CONFIG-008",
+    "primary_specification": "docs/PRD.md#setup",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "CONFIG-009",
+    "primary_specification": "docs/PRD.md#setup",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "CONFIG-010",
+    "primary_specification": "docs/PRD.md#setup",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "CONFIG-011",
+    "primary_specification": "docs/PRD.md#setup",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "CONFIG-012",
+    "primary_specification": "docs/PRD.md#setup",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "CONFIG-013",
+    "primary_specification": "docs/PRD.md#setup",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "CONFIG-014",
+    "primary_specification": "docs/PRD.md#setup",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "CONFIG-015",
+    "primary_specification": "docs/PRD.md#setup",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "CONFIG-016",
+    "primary_specification": "docs/PRD.md#setup",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "CONFIG-017",
+    "primary_specification": "docs/PRD.md#setup",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "CONFIG-018",
+    "primary_specification": "docs/PRD.md#setup",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "CONFIG-019",
+    "primary_specification": "docs/PRD.md#setup",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "CONFIG-020",
+    "primary_specification": "docs/PRD.md#setup",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "ENTITY-000",
+    "primary_specification": "docs/PRD.md#purpose",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "ENTITY-001",
+    "primary_specification": "docs/PRD.md#scope",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "ENTITY-001-MVP",
+    "primary_specification": "docs/PRD.md#purpose",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "ENTITY-002",
+    "primary_specification": "docs/PRD.md#scope",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "ENTITY-002-MVP",
+    "primary_specification": "docs/PRD.md#purpose",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "ENTITY-003",
+    "primary_specification": "docs/PRD.md#scope",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "ENTITY-003-MVP",
+    "primary_specification": "docs/PRD.md#purpose",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "ENTITY-004",
+    "primary_specification": "docs/PRD.md#scope",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "ENTITY-004-MVP",
+    "primary_specification": "docs/PRD.md#purpose",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "ENTITY-005",
+    "primary_specification": "docs/PRD.md#scope",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "ENTITY-006",
+    "primary_specification": "docs/PRD.md#scope",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "GL-001",
+    "primary_specification": "docs/PRD.md#setup",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "GL-002",
+    "primary_specification": "docs/PRD.md#setup",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "GL-003",
+    "primary_specification": "docs/PRD.md#ledger",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "GL-004",
+    "primary_specification": "docs/PRD.md#ledger",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "GL-005",
+    "primary_specification": "docs/PRD.md#ledger",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "GL-006",
+    "primary_specification": "docs/PRD.md#ledger",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "GL-007",
+    "primary_specification": "docs/PRD.md#reports",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "GL-008",
+    "primary_specification": "docs/PRD.md#ledger",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "GL-009",
+    "primary_specification": "docs/PRD.md#ledger",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "IMPORT-001",
+    "primary_specification": "docs/PRD.md#setup",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "IMPORT-002",
+    "primary_specification": "docs/PRD.md#setup",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "IMPORT-003",
+    "primary_specification": "docs/PRD.md#setup",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "IMPORT-004",
+    "primary_specification": "docs/PRD.md#setup",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "IMPORT-005",
+    "primary_specification": "docs/PRD.md#setup",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "IMPORT-006",
+    "primary_specification": "docs/PRD.md#setup",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "IMPORT-007",
+    "primary_specification": "docs/PRD.md#setup",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "IMPORT-008",
+    "primary_specification": "docs/PRD.md#setup",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "NFR-DEP-001",
+    "primary_specification": "docs/PRD.md#quality",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "NFR-DEP-002",
+    "primary_specification": "docs/PRD.md#quality",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "NFR-DEP-003",
+    "primary_specification": "docs/PRD.md#quality",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "NFR-DEP-004",
+    "primary_specification": "docs/PRD.md#quality",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "NFR-DEP-005",
+    "primary_specification": "docs/PRD.md#quality",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "NFR-DEP-006",
+    "primary_specification": "docs/PRD.md#quality",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "NFR-DEP-007",
+    "primary_specification": "docs/PRD.md#quality",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "NFR-DEP-008",
+    "primary_specification": "docs/PRD.md#quality",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "NFR-DEP-009",
+    "primary_specification": "docs/PRD.md#quality",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "NFR-DEP-010",
+    "primary_specification": "docs/PRD.md#quality",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "NFR-DEP-011",
+    "primary_specification": "docs/PRD.md#quality",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "NFR-DEP-012",
+    "primary_specification": "docs/PRD.md#quality",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "NFR-DEP-013",
+    "primary_specification": "docs/PRD.md#quality",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "NFR-DEP-014",
+    "primary_specification": "docs/PRD.md#quality",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "NFR-PERF-001",
+    "primary_specification": "docs/PRD.md#quality",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "NFR-PERF-002",
+    "primary_specification": "docs/PRD.md#quality",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "NFR-PERF-003",
+    "primary_specification": "docs/PRD.md#quality",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "NFR-PERF-004",
+    "primary_specification": "docs/PRD.md#quality",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "NFR-REL-001",
+    "primary_specification": "docs/PRD.md#ledger",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "NFR-REL-002",
+    "primary_specification": "docs/PRD.md#quality",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "NFR-REL-003",
+    "primary_specification": "docs/PRD.md#audit",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "NFR-REL-004",
+    "primary_specification": "docs/PRD.md#quality",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "NFR-SEC-001",
+    "primary_specification": "docs/PRD.md#access",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "NFR-SEC-002",
+    "primary_specification": "docs/PRD.md#access",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "NFR-SEC-003",
+    "primary_specification": "docs/PRD.md#quality",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "NFR-SEC-004",
+    "primary_specification": "docs/PRD.md#quality",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "NFR-SEC-005",
+    "primary_specification": "docs/PRD.md#audit",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "NFR-SEC-006",
+    "primary_specification": "docs/PRD.md#access",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "NFR-SEC-007",
+    "primary_specification": "docs/PRD.md#quality",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "NFR-SEC-008",
+    "primary_specification": "docs/PRD.md#integration",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "PERIOD-001",
+    "primary_specification": "docs/PRD.md#ledger",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "PERIOD-002",
+    "primary_specification": "docs/PRD.md#ledger",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "PERIOD-003",
+    "primary_specification": "docs/PRD.md#ledger",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "PERIOD-004",
+    "primary_specification": "docs/PRD.md#ledger",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "PERIOD-005",
+    "primary_specification": "docs/PRD.md#ledger",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "PERM-001",
+    "primary_specification": "docs/PRD.md#access",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "PERM-002",
+    "primary_specification": "docs/PRD.md#access",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "PERM-003",
+    "primary_specification": "docs/PRD.md#access",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "PERM-004",
+    "primary_specification": "docs/PRD.md#access",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "REPORT-001",
+    "primary_specification": "docs/PRD.md#reports",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "REPORT-002",
+    "primary_specification": "docs/PRD.md#reports",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "REPORT-003",
+    "primary_specification": "docs/PRD.md#reports",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "REPORT-004",
+    "primary_specification": "docs/PRD.md#reports",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "REPORT-005",
+    "primary_specification": "docs/PRD.md#reports",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "REPORT-006",
+    "primary_specification": "docs/PRD.md#reports",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "REPORT-007",
+    "primary_specification": "docs/PRD.md#setup",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "REPORT-008",
+    "primary_specification": "docs/PRD.md#reports",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "REPORT-009",
+    "primary_specification": "docs/PRD.md#reports",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "REPORT-010",
+    "primary_specification": "docs/PRD.md#reports",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "REPORT-011",
+    "primary_specification": "docs/PRD.md#reports",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "REPORT-012",
+    "primary_specification": "docs/PRD.md#reports",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "REPORT-013",
+    "primary_specification": "docs/PRD.md#setup",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "REPORT-014",
+    "primary_specification": "docs/PRD.md#reports",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "REPORT-015",
+    "primary_specification": "docs/PRD.md#reports",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "REPORT-016",
+    "primary_specification": "docs/PRD.md#reports",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "REPORT-017",
+    "primary_specification": "docs/PRD.md#reports",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "REPORT-018",
+    "primary_specification": "docs/PRD.md#scope",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "STACK-001",
+    "primary_specification": "docs/PRD.md#purpose",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "STACK-002",
+    "primary_specification": "docs/PRD.md#purpose",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "STACK-003",
+    "primary_specification": "docs/PRD.md#purpose",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "STACK-004",
+    "primary_specification": "docs/PRD.md#access",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "STACK-005",
+    "primary_specification": "docs/PRD.md#purpose",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "STACK-006",
+    "primary_specification": "docs/PRD.md#purpose",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "TAX-001",
+    "primary_specification": "docs/PRD.md#reports",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "TAX-002",
+    "primary_specification": "docs/PRD.md#reports",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "TAX-003",
+    "primary_specification": "docs/PRD.md#reports",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "TAX-004",
+    "primary_specification": "docs/PRD.md#reports",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "TAX-005",
+    "primary_specification": "docs/PRD.md#reports",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "TAX-006",
+    "primary_specification": "docs/PRD.md#reports",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "UI-001",
+    "primary_specification": "docs/PRD.md#access",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "UI-002",
+    "primary_specification": "docs/PRD.md#access",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "UI-003",
+    "primary_specification": "docs/PRD.md#access",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "UI-004",
+    "primary_specification": "docs/PRD.md#access",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "UI-005",
+    "primary_specification": "docs/PRD.md#access",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "UI-006",
+    "primary_specification": "docs/PRD.md#access",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "UI-007",
+    "primary_specification": "docs/PRD.md#access",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "UI-008",
+    "primary_specification": "docs/PRD.md#access",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "UI-009",
+    "primary_specification": "docs/PRD.md#access",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "UI-010",
+    "primary_specification": "docs/PRD.md#purpose",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "UI-011",
+    "primary_specification": "docs/PRD.md#access",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "UI-012",
+    "primary_specification": "docs/PRD.md#access",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "UI-013",
+    "primary_specification": "docs/PRD.md#access",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  },
+  {
+    "requirement_id": "UI-014",
+    "primary_specification": "docs/PRD.md#access",
+    "coverage_type": "Specified current behavior, scope or desired acceptance; not a claim of implementation/test completeness"
+  }
+]

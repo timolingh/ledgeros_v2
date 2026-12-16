@@ -1,0 +1,288 @@
+{
+  "repository": "timolingh/ledgeros_v2",
+  "visibility": "public",
+  "review_commit": "366ad99739e3cbe04e97ece057f04b4a71bb56bb",
+  "publication_date": "2026-11-25",
+  "new_issues": 16,
+  "existing_issues_updated": 1,
+  "duplicate_check": {
+    "scope": "All existing open and closed issues; 5 non-PR issues present before publication",
+    "reused_issue": 2,
+    "matching_finding": "G07",
+    "other_findings": "No duplicates found"
+  },
+  "issues": [
+    {
+      "id": "G01",
+      "issue_number": 30,
+      "url": "https://github.com/timolingh/ledgeros_v2/issues/30",
+      "action": "created",
+      "state": "open",
+      "labels": [
+        "bug",
+        "priority: high"
+      ],
+      "title": "[High priority] G01: Enforce accounting permissions consistently across API and Admin",
+      "hasRequirement": true,
+      "hasEvidence": true,
+      "hasAcceptance": true,
+      "hasId": true
+    },
+    {
+      "id": "G02",
+      "issue_number": 31,
+      "url": "https://github.com/timolingh/ledgeros_v2/issues/31",
+      "action": "created",
+      "state": "open",
+      "labels": [
+        "bug",
+        "priority: high"
+      ],
+      "title": "[High priority] G02: Require HMAC for accounting write endpoints",
+      "hasRequirement": true,
+      "hasEvidence": true,
+      "hasAcceptance": true,
+      "hasId": true
+    },
+    {
+      "id": "G03",
+      "issue_number": 32,
+      "url": "https://github.com/timolingh/ledgeros_v2/issues/32",
+      "action": "created",
+      "state": "open",
+      "labels": [
+        "bug",
+        "priority: high"
+      ],
+      "title": "[High priority] G03: Enforce nonce replay protection on writes, retries and reads",
+      "hasRequirement": true,
+      "hasEvidence": true,
+      "hasAcceptance": true,
+      "hasId": true
+    },
+    {
+      "id": "G04",
+      "issue_number": 33,
+      "url": "https://github.com/timolingh/ledgeros_v2/issues/33",
+      "action": "created",
+      "state": "open",
+      "labels": [
+        "bug",
+        "priority: high"
+      ],
+      "title": "[High priority] G04: Validate API client YAML types and allowed vocabulary",
+      "hasRequirement": true,
+      "hasEvidence": true,
+      "hasAcceptance": true,
+      "hasId": true
+    },
+    {
+      "id": "G05",
+      "issue_number": 34,
+      "url": "https://github.com/timolingh/ledgeros_v2/issues/34",
+      "action": "created",
+      "state": "open",
+      "labels": [
+        "bug",
+        "priority: high"
+      ],
+      "title": "[High priority] G05: Prevent duplicate sync-event journals across idempotency keys",
+      "hasRequirement": true,
+      "hasEvidence": true,
+      "hasAcceptance": true,
+      "hasId": true
+    },
+    {
+      "id": "G06",
+      "issue_number": 35,
+      "url": "https://github.com/timolingh/ledgeros_v2/issues/35",
+      "action": "created",
+      "state": "open",
+      "labels": [
+        "bug",
+        "priority: high"
+      ],
+      "title": "[High priority] G06: Make report drill-down totals use signed accounting amounts",
+      "hasRequirement": true,
+      "hasEvidence": true,
+      "hasAcceptance": true,
+      "hasId": true
+    },
+    {
+      "id": "G07",
+      "issue_number": 2,
+      "url": "https://github.com/timolingh/ledgeros_v2/issues/2",
+      "action": "updated-existing",
+      "state": "open",
+      "labels": [
+        "bug",
+        "priority: high"
+      ],
+      "title": "[High priority] G07: Protect posted account history and preserve Admin safeguards",
+      "hasRequirement": true,
+      "hasEvidence": true,
+      "hasAcceptance": true,
+      "hasId": true
+    },
+    {
+      "id": "G08",
+      "issue_number": 36,
+      "url": "https://github.com/timolingh/ledgeros_v2/issues/36",
+      "action": "created",
+      "state": "open",
+      "labels": [
+        "bug",
+        "priority: high"
+      ],
+      "title": "[High priority] G08: Revalidate persisted journal invariants at posting time",
+      "hasRequirement": true,
+      "hasEvidence": true,
+      "hasAcceptance": true,
+      "hasId": true
+    },
+    {
+      "id": "G09",
+      "issue_number": 37,
+      "url": "https://github.com/timolingh/ledgeros_v2/issues/37",
+      "action": "created",
+      "state": "open",
+      "labels": [
+        "bug",
+        "priority: high"
+      ],
+      "title": "[High priority] G09: Prevent invalid and repeated payment applications",
+      "hasRequirement": true,
+      "hasEvidence": true,
+      "hasAcceptance": true,
+      "hasId": true
+    },
+    {
+      "id": "G10",
+      "issue_number": 38,
+      "url": "https://github.com/timolingh/ledgeros_v2/issues/38",
+      "action": "created",
+      "state": "open",
+      "labels": [
+        "bug",
+        "priority: high"
+      ],
+      "title": "[High priority] G10: Enforce document-to-ledger consistency in posting services",
+      "hasRequirement": true,
+      "hasEvidence": true,
+      "hasAcceptance": true,
+      "hasId": true
+    },
+    {
+      "id": "G11",
+      "issue_number": 39,
+      "url": "https://github.com/timolingh/ledgeros_v2/issues/39",
+      "action": "created",
+      "state": "open",
+      "labels": [
+        "bug",
+        "priority: high"
+      ],
+      "title": "[High priority] G11: Validate credit eligibility, amount and settlement status",
+      "hasRequirement": true,
+      "hasEvidence": true,
+      "hasAcceptance": true,
+      "hasId": true
+    },
+    {
+      "id": "G12",
+      "issue_number": 40,
+      "url": "https://github.com/timolingh/ledgeros_v2/issues/40",
+      "action": "created",
+      "state": "open",
+      "labels": [
+        "bug",
+        "priority: high"
+      ],
+      "title": "[High priority] G12: Honor the requested credit accounting date",
+      "hasRequirement": true,
+      "hasEvidence": true,
+      "hasAcceptance": true,
+      "hasId": true
+    },
+    {
+      "id": "G13",
+      "issue_number": 41,
+      "url": "https://github.com/timolingh/ledgeros_v2/issues/41",
+      "action": "created",
+      "state": "open",
+      "labels": [
+        "bug",
+        "priority: high"
+      ],
+      "title": "[High priority] G13: Implement cash refunds instead of issuing another credit",
+      "hasRequirement": true,
+      "hasEvidence": true,
+      "hasAcceptance": true,
+      "hasId": true
+    },
+    {
+      "id": "G14",
+      "issue_number": 42,
+      "url": "https://github.com/timolingh/ledgeros_v2/issues/42",
+      "action": "created",
+      "state": "open",
+      "labels": [
+        "bug",
+        "priority: high"
+      ],
+      "title": "[High priority] G14: Correct cash-basis recognition and allocation",
+      "hasRequirement": true,
+      "hasEvidence": true,
+      "hasAcceptance": true,
+      "hasId": true
+    },
+    {
+      "id": "G15",
+      "issue_number": 43,
+      "url": "https://github.com/timolingh/ledgeros_v2/issues/43",
+      "action": "created",
+      "state": "open",
+      "labels": [
+        "bug",
+        "priority: high"
+      ],
+      "title": "[High priority] G15: Reconcile bank balances to the general ledger",
+      "hasRequirement": true,
+      "hasEvidence": true,
+      "hasAcceptance": true,
+      "hasId": true
+    },
+    {
+      "id": "G16",
+      "issue_number": 44,
+      "url": "https://github.com/timolingh/ledgeros_v2/issues/44",
+      "action": "created",
+      "state": "open",
+      "labels": [
+        "bug",
+        "priority: high"
+      ],
+      "title": "[High priority] G16: Prevent locked-period date changes across all write paths",
+      "hasRequirement": true,
+      "hasEvidence": true,
+      "hasAcceptance": true,
+      "hasId": true
+    },
+    {
+      "id": "G17",
+      "issue_number": 45,
+      "url": "https://github.com/timolingh/ledgeros_v2/issues/45",
+      "action": "created",
+      "state": "open",
+      "labels": [
+        "bug",
+        "priority: high"
+      ],
+      "title": "[High priority] G17: Complete domain and security audit coverage",
+      "hasRequirement": true,
+      "hasEvidence": true,
+      "hasAcceptance": true,
+      "hasId": true
+    }
+  ]
+}
