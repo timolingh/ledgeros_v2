@@ -1,12 +1,12 @@
 # LedgerOS installation guide
 
-**Ubuntu Server 24.04 LTS | Private HTTPS | Issue #53 revision | December 14, 2026**
+**Ubuntu Server 24.04 LTS | Private HTTPS | LedgerOS v0.2.0**
 
-This is the recommended procedure for a new LedgerOS installation on a Linux host using Docker Engine and host Caddy. It incorporates the hostname-aware installer on `prod_readiness` (Issue #52). The application is accessible only from approved LAN and VPN networks; public DNS is used for certificate validation, not public application access.
+This is the recommended procedure for a new LedgerOS installation on a Linux host using Docker Engine and host Caddy. It incorporates the hostname-aware installer. The application is accessible only from approved LAN and VPN networks; public DNS is used for certificate validation, not public application access.
 
 Existing installation? Use [Change or adopt a hostname](#change-or-adopt-a-hostname) or [Upgrade and rollback](deployment/upgrade.md). Do not run fresh database initialization over existing books.
 
-**Status:** documentation revision for review, not an independently tested release. Source baseline: [current branch manual](https://github.com/timolingh/ledgeros_v2/blob/prod_readiness/docs/deployment-manual.md), blob `f7dc335a05d8e26a30f266486d5057376eb2d78e`. This guide assumes the hostname-aware installer and preflight from that branch. Select an approved commit containing those changes; do not deploy an unreviewed moving branch.
+**Validation status** — Independent installation and production acceptance remain pending. Use an approved release tag or commit and record its full commit ID. See the [remaining validation steps](deployment/maintainer-notes.md#validation-and-limitations).
 
 ## Start here
 

@@ -64,7 +64,7 @@ flowchart LR
 
 Internal DNS maps the application name to the private address. Public DNS only validates control of the name. The public website, email, existing parent nameservers and other applications stay intact. Caddy is operated separately from LedgerOS; coordinate any shared-proxy change with its owner.
 
-Reference: [packaged Ubuntu deployment](https://github.com/timolingh/ledgeros_v2/blob/prod_readiness/deploy/ubuntu/README.md), [user manual](https://github.com/timolingh/ledgeros_v2/blob/prod_readiness/docs/user-manual.md), [application specification](https://github.com/timolingh/ledgeros_v2/blob/prod_readiness/docs/PRD.md). The repository's default Dockerfile and `docker-compose.yml` are for development, not this server.
+Reference: [packaged Ubuntu deployment](../../deploy/ubuntu/README.md), [user manual](../../docs/user-manual.md), [application specification](../../docs/PRD.md). The repository's default Dockerfile and `docker-compose.yml` are for development, not this server.
 
 ### 1.3 Record progress
 
