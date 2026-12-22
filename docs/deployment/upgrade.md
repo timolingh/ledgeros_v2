@@ -1,6 +1,109 @@
-# Hostname changes, upgrades and rollback
+# Production upgrades, hostname changes and rollback
 
 [Return to the installation guide](../deployment-manual.md).
+
+## Upgrade and roll back
+
+Use this procedure to deploy a new production application release while keeping the existing hostname. Follow the steps in order during an approved maintenance window. If you need to change or adopt a hostname, use [Change or adopt a hostname](#change-or-adopt-a-hostname) separately.
+
+**Where:** Use a separate staging/development environment for release testing and the production Ubuntu root shell for deployment. The production commands below assume the [operator helper](configuration-reference.md#shell-conventions) is loaded and `dc` is available.
+
+**Before starting:** Select an approved release, test it in staging, agree on a rollback plan, and identify the owners who will pause and resume users, integrations, and backups. Keep the existing hostname and database volumes. Stop on a failed command or unexpected result and investigate before continuing.
+
+Shared Caddy has its own release and reload procedure. If the LedgerOS site fragment changes, have the proxy administrator merge, validate and reload it separately. Retain the previous site fragment with the protected recovery set.
+
+### 1. Prepare and test the release
+
+Use a separate staging environment to test the approved source, dependencies, migrations, HTTPS, static files and integrations. Run the repository's container tests from a development checkout. Review known application defects before scheduling the upgrade.
+
+On production, record the old Git commit and the current `LEDGEROS_APP_IMAGE` value from the protected configuration. Retain the old image and recovery set. Record all base-image digests and package versions used by the release. Preserve image archives or protected registry copies; a tag in the server's disposable image cache is insufficient.
+
+To archive an image, replace both placeholders with the actual protected destination and image tag:
+
+```bash
+docker image save --output /protected/path/release-image.tar ledgeros-server:APPROVED_RELEASE_ID
+sha256sum /protected/path/release-image.tar
+```
+
+Encrypt and transfer the archive and checksum with the recovery set. To load a retained archive, use `docker image load --input /protected/path/release-image.tar` with its actual path. An image archive does not contain database volumes or runtime settings.
+
+### 2. Stop writes and select the new source
+
+Schedule downtime. Pause users, integrations and the backup timer; wait for active requests and backups. Capture a [verified recovery checkpoint](backup-and-recovery.md#133-capture-a-recovery-checkpoint). Keep `db` running and `gateway`/`web` stopped.
+
+Fetch the approved release. Replace the revision placeholder before running:
+
+```bash
+git -C /srv/ledgeros/release status --short
+git -C /srv/ledgeros/release fetch --tags origin
+git -C /srv/ledgeros/release checkout YOUR_APPROVED_REVISION
+git -C /srv/ledgeros/release rev-parse HEAD
+```
+
+Run the status command first. If it shows uncommitted changes, stop and resolve them before checkout; do not discard them. After checkout, record the commit printed by `rev-parse`. Review the release’s deployment changes and update installed files as needed; see [Review deployment changes](#review-deployment-changes).
+
+### 3. Build and check the new image
+
+Open `nano /srv/ledgeros/ops/runtime.env` and set `LEDGEROS_APP_IMAGE` to a new release tag, for example `ledgeros-server:release-20261201-1`. Use a different tag for every different build. Preserve the old value in the upgrade record.
+
+```bash
+dc config --quiet
+dc build web
+dc run --rm --no-deps web pip freeze
+python3 /srv/ledgeros/ops/preflight.py
+```
+
+The build must succeed. Retain the package-version output with the release record, archive the new image, and resolve preflight findings. `pip freeze` reports installed package versions, not environment secrets. Avoid publishing environment dumps.
+
+### 4. Apply reviewed migrations and restart
+
+Run checks and review the migration plan before changing the database:
+
+```bash
+dc run --rm web python manage.py check
+dc run --rm web python manage.py check --deploy
+dc run --rm web python manage.py makemigrations --check --dry-run
+dc run --rm web python manage.py migrate --plan
+```
+
+Stop if the plan or checks differ from the tested release. When approved, run each command in order:
+
+```bash
+dc run --rm web python manage.py migrate
+dc run --rm web python manage.py showmigrations
+dc run --rm web python manage.py collectstatic --noinput
+dc up -d --no-build --pull never --force-recreate --wait web
+dc run --rm --no-deps gateway nginx -t
+dc up -d --no-build --pull never --force-recreate gateway
+dc ps
+```
+
+Recreating `gateway` after `web` ensures Nginx resolves the current application-container address. Require healthy `db`/`web`, running `gateway`, expected migration status and successful configuration tests.
+
+### 5. Verify production and resume operations
+
+Repeat `python3 /srv/ledgeros/ops/preflight.py --running --imported-site /etc/caddy/sites/ledgeros.caddy`, [trusted HTTPS](../deployment-manual.md#10-activate-trusted-https), [browser/static](../deployment-manual.md#11-test-approved-clients), existing-book balance reconciliation and [network tests](production-acceptance.md#phase-12-test-denied-paths-and-restart-recovery). Expect `Preflight passed`, trusted HTTPS, working login and static assets, correct network access, and reconciled balances. If a check fails, keep writes paused and follow [application rollback](#roll-back-an-application-release). If manual Compose operations have left the service unit active, bring it back into agreement during the maintenance window:
+
+```bash
+systemctl restart ledgeros.service
+dc ps
+```
+
+Recheck HTTPS and service health. Then resume users/integrations and the backup timer. Retain logs, release identifiers, images and the checkpoint.
+
+### Review deployment changes
+
+Review changes with `git -C /srv/ledgeros/release diff OLD_APPROVED_COMMIT NEW_APPROVED_COMMIT -- deploy/ubuntu`, substituting the actual commits. Compare changed templates with installed files in `/srv/ledgeros/ops` and apply reviewed changes explicitly. Compare specific non-secret files with `diff -u` locally, accounting for rendered paths. Do not diff or publish runtime secrets. Repeat the shipped preflight and `check_ledgeros_site live` for unchanged proxy settings.
+
+If the proxy configuration changes, prepare a [candidate tree](dns-and-certificates.md#65-prepare-the-site-fragment-and-main-caddyfile) and follow Phase 10 for promotion. For pre-#52 installations, follow [hostname adoption](#change-or-adopt-a-hostname) first. Do not overwrite installed files with templates containing unrendered paths; rerunning setup does not update existing files. Local edits to scripts need to be reviewed and merged; ordinary site-specific settings are configuration, not script edits.
+
+### Roll back an application release
+
+If the old application remains compatible with the current database schema and data, a code-only rollback may be possible. Confirm this against the tested migration plan. Select the old source and compatible installed settings, restore the old `LEDGEROS_APP_IMAGE` value, ensure its retained image is loaded, and recreate/validate services as above without applying new migrations.
+
+If compatibility is uncertain or a migration changed data incompatibly, use the verified pre-upgrade backup in a fresh recovery environment with the matching old image/configuration. Reconcile transactions accepted since that backup before reopening writes. Do not run reverse migrations on the live books without a reviewed recovery plan.
+
+Do not select an older PostgreSQL major-version image against an existing data directory. Major database upgrades need a separate planned migration and restore rehearsal.
 
 ## Change or adopt a hostname
 
@@ -21,7 +124,7 @@ Keep the printed path private and record it. If no imported file exists, omit th
 
 ### Adopt the current verification tools and name
 
-Setup preserves installed scripts. Review the stock helper changes (if missing, compare against the selected source and install only reviewed files; if locally customized, merge first). `diff` exit 1 means differences; an unreadable file is not a successful review.
+Setup preserves installed scripts. Here, **stock scripts** are the unmodified Python program files supplied by a release. Site-specific values such as the hostname and IP address are configuration, not edits to those scripts. Compare the installed scripts with the selected release and review the changes. A difference from the new release may be a normal release change; it does not by itself prove local customization. If available, compare installed scripts with the currently installed release to identify local code edits. If a script is missing, compare against the selected source; merge any local code edits before installing. `diff` exit 1 means differences; an unreadable file is not a successful review.
 
 ```bash
 TEMPLATES=/srv/ledgeros/release/deploy/ubuntu/templates
@@ -29,7 +132,7 @@ diff -u /srv/ledgeros/ops/deployment_config.py "$TEMPLATES/deployment_config.py"
 diff -u /srv/ledgeros/ops/preflight.py "$TEMPLATES/preflight.py"
 ```
 
-For reviewed stock files, install the pair together:
+Once you have reviewed the release files and merged any needed local code edits, install the pair together:
 
 ```bash
 install -m 0644 "$TEMPLATES/deployment_config.py" /srv/ledgeros/ops/deployment_config.py
@@ -93,97 +196,3 @@ Require healthy web, successful Nginx test and `Preflight passed`. If changing t
 ### Roll back a hostname change
 
 Keep writes paused. Restore the prior release and the saved ops directory as a complete set (move failed directory aside rather than overwriting the only copy); restore saved imported fragment or withdraw the newly created site if previously absent. Restore changed units, DNS/environment, operator helper and client URLs. Recreate web then gateway with prior reviewed configuration and image. Have the shared Caddy owner validate and reload/restart as appropriate; check old trusted URL, approved/denied paths and original books/checkpoint before reopening. The hostname change itself does not alter database data, so a database restore is not normally needed; investigate independently if reconciliation fails.
-
-
-## Upgrade and roll back
-
-**Location:** production Ubuntu root and a separate staging/development environment, approved release and maintenance owners. **Prerequisites:** verified recovery checkpoint, tested release, approved rollback plan.
-
-Shared Caddy has its own release and reload procedure. If the LedgerOS site fragment changes, have the proxy administrator merge, validate and reload it separately. Retain the previous site fragment with the protected recovery set.
-
-### Upgrade application releases
-
-#### Prepare and test the release
-
-Use a separate staging environment to test the approved source, dependencies, migrations, HTTPS, static files and integrations. Run the repository's container tests from a development checkout. Review known application defects before scheduling the upgrade.
-
-On production, record the old Git commit and the current `LEDGEROS_APP_IMAGE` value from the protected configuration. Retain the old image and recovery set. Record all base-image digests and package versions used by the release. Preserve image archives or protected registry copies; a tag in the server's disposable image cache is insufficient.
-
-To archive an image, replace both placeholders with the actual protected destination and image tag:
-
-```bash
-docker image save --output /protected/path/release-image.tar ledgeros-server:APPROVED_RELEASE_ID
-sha256sum /protected/path/release-image.tar
-```
-
-Encrypt and transfer the archive and checksum with the recovery set. To load a retained archive, use `docker image load --input /protected/path/release-image.tar` with its actual path. An image archive does not contain database volumes or runtime settings.
-
-#### Stop writes and select the new source
-
-Schedule downtime. Pause users, integrations and the backup timer; wait for active requests and backups. Capture a [verified recovery checkpoint](backup-and-recovery.md#133-capture-a-recovery-checkpoint). Keep `db` running and `gateway`/`web` stopped.
-
-Fetch the approved release. Replace the revision placeholder before running:
-
-```bash
-git -C /srv/ledgeros/release status --short
-git -C /srv/ledgeros/release fetch --tags origin
-git -C /srv/ledgeros/release checkout YOUR_APPROVED_REVISION
-git -C /srv/ledgeros/release rev-parse HEAD
-```
-
-If the status command shows uncommitted changes, stop and resolve them before checkout; do not discard them. Record the selected commit. Compare changed templates with installed files in `/srv/ledgeros/ops` and apply reviewed changes explicitly. Use `git -C /srv/ledgeros/release diff OLD_APPROVED_COMMIT NEW_APPROVED_COMMIT -- deploy/ubuntu` with actual revision IDs to review changes; compare specific non-secret files with `diff -u` locally, accounting for rendered paths. Do not diff or publish runtime secrets. Repeat the shipped preflight and `check_ledgeros_site live` for unchanged proxy settings. For a proxy change prepare a current [candidate tree](dns-and-certificates.md#65-prepare-the-site-fragment-and-main-caddyfile) and follow Phase 10 for promotion. When migrating from pre-#52 files, follow the explicit hostname adoption procedure in this chapter first; do not overwrite them with unrendered templates. Do not copy templates containing unrendered paths directly over installed configuration. Rerunning setup does not update existing files.
-
-#### Build and check the new image
-
-Open `nano /srv/ledgeros/ops/runtime.env` and set `LEDGEROS_APP_IMAGE` to a new release tag, for example `ledgeros-server:release-20261201-1`. Use a different tag for every different build. Preserve the old value in the upgrade record.
-
-```bash
-dc config --quiet
-dc build web
-dc run --rm --no-deps web pip freeze
-python3 /srv/ledgeros/ops/preflight.py
-```
-
-The build must succeed. Retain the package-version output with the release record, archive the new image, and resolve preflight findings. `pip freeze` reports installed package versions, not environment secrets. Avoid publishing environment dumps.
-
-#### Apply reviewed migrations and restart
-
-Run checks and review the migration plan before changing the database:
-
-```bash
-dc run --rm web python manage.py check
-dc run --rm web python manage.py check --deploy
-dc run --rm web python manage.py makemigrations --check --dry-run
-dc run --rm web python manage.py migrate --plan
-```
-
-Stop if the plan or checks differ from the tested release. When approved, run each command in order:
-
-```bash
-dc run --rm web python manage.py migrate
-dc run --rm web python manage.py showmigrations
-dc run --rm web python manage.py collectstatic --noinput
-dc up -d --no-build --pull never --force-recreate --wait web
-dc run --rm --no-deps gateway nginx -t
-dc up -d --no-build --pull never --force-recreate gateway
-dc ps
-```
-
-Recreating `gateway` after `web` ensures Nginx resolves the current application-container address. Require healthy `db`/`web`, running `gateway`, expected migration status and successful configuration tests.
-
-Repeat `python3 /srv/ledgeros/ops/preflight.py --running --imported-site /etc/caddy/sites/ledgeros.caddy`, [trusted HTTPS](../deployment-manual.md#10-activate-trusted-https), [browser/static](../deployment-manual.md#11-test-approved-clients), existing-book balance reconciliation and [network tests](production-acceptance.md#phase-12-test-denied-paths-and-restart-recovery). If manual Compose operations have left the service unit active, bring it back into agreement during the maintenance window:
-
-```bash
-systemctl restart ledgeros.service
-dc ps
-```
-
-Recheck HTTPS and service health. Then resume users/integrations and the backup timer. Retain logs, release identifiers, images and the checkpoint.
-
-#### Choose a rollback method
-
-If the old application remains compatible with the current database schema and data, a code-only rollback may be possible. Confirm this against the tested migration plan. Select the old source and compatible installed settings, restore the old `LEDGEROS_APP_IMAGE` value, ensure its retained image is loaded, and recreate/validate services as above without applying new migrations.
-
-If compatibility is uncertain or a migration changed data incompatibly, use the verified pre-upgrade backup in a fresh recovery environment with the matching old image/configuration. Reconcile transactions accepted since that backup before reopening writes. Do not run reverse migrations on the live books without a reviewed recovery plan.
-
-Do not select an older PostgreSQL major-version image against an existing data directory. Major database upgrades need a separate planned migration and restore rehearsal.
