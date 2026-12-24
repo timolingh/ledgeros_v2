@@ -82,14 +82,77 @@ Recreating `gateway` after `web` ensures Nginx resolves the current application-
 
 ### 5. Verify production and resume operations
 
-Repeat `python3 /srv/ledgeros/ops/preflight.py --running --imported-site /etc/caddy/sites/ledgeros.caddy`, [trusted HTTPS](../deployment-manual.md#10-activate-trusted-https), [browser/static](../deployment-manual.md#11-test-approved-clients), existing-book balance reconciliation and [network tests](production-acceptance.md#phase-12-test-denied-paths-and-restart-recovery). Expect `Preflight passed`, trusted HTTPS, working login and static assets, correct network access, and reconciled balances. If a check fails, keep writes paused and follow [application rollback](#roll-back-an-application-release). If manual Compose operations have left the service unit active, bring it back into agreement during the maintenance window:
+Keep users, integrations and other writers paused throughout these checks. Stop on a failed command or unexpected result; keep writes paused and follow [application rollback](#roll-back-an-application-release). Record the results and involve the accounting and network owners.
+
+**Ubuntu root shell:** load the operator helper if necessary, then verify the running services and active HTTPS route. Run the commands separately; stop if one fails.
+
+```bash
+. /root/ledgeros-site.sh
+dc ps
+dc port gateway 8080
+python3 /srv/ledgeros/ops/preflight.py --running \
+  --imported-site /etc/caddy/sites/ledgeros.caddy
+systemctl is-active caddy.service
+set -o pipefail
+curl --fail --silent --show-error http://localhost:2019/config/ |
+  python3 /srv/ledgeros/ops/preflight.py --config-only --caddy-json \
+    --imported-site /etc/caddy/sites/ledgeros.caddy
+curl --fail --show-error --resolve "$APP_HOST:443:$SERVER_IP" \
+  "https://$APP_HOST/api/v1/health/"
+```
+
+Expect healthy `db` and `web`, running `gateway`, a `127.0.0.1:18080` mapping, `Preflight passed`, Caddy `active`, `Configuration checks passed` and `{"status":"ok"}`. The helper supplies the actual `APP_HOST` and `SERVER_IP`. Do not bypass certificate validation. If the Caddy admin API is configured differently, obtain equivalent approved active-configuration evidence from its owner. These checks do not require enabling, reloading or restarting Caddy.
+
+**Approved LAN and VPN clients:** on each client, replace the example with the actual hostname and use normal DNS:
+
+```bash
+APP_HOST='ledgeros.example.net'
+dig +short A "$APP_HOST"
+dig +short AAAA "$APP_HOST"
+curl --fail --show-error "https://$APP_HOST/api/v1/health/"
+curl --head "https://$APP_HOST/admin/login/"
+curl --head "https://$APP_HOST/static/admin/css/base.css"
+curl --fail --show-error -H 'X-Forwarded-Proto: http' \
+  "https://$APP_HOST/api/v1/health/"
+```
+
+Expect the assigned private IPv4, no unintended IPv6, health `{"status":"ok"}` for both requests and HTTP 200 for login and CSS. In a browser, open `https://YOUR_HOSTNAME/admin/` with the actual hostname; verify trusted HTTPS, styled login, and successful login and logout. Do not enter trial transactions into live books.
+
+**Network owner and independent clients:** on the server inspect `ss -lntup` and `docker ps --format 'table {{.Names}}\t{{.Ports}}'`. On an approved Mac, substitute the actual server address and run:
+
+```bash
+SERVER_IP='192.168.50.20'
+for port in 80 443 18080 2019 18443 8000 5432; do
+  nc -G 3 -zv "$SERVER_IP" "$port"
+done
+```
+
+On Linux use `nc -w 3 -zv` instead. On the dedicated reference host, only 443 should succeed remotely; document authorized unrelated-service exceptions on a shared host. Have the network owner check denied LAN, guest, VPN and outside paths, including actual public NAT, IPv6 and tunnel routes. A denied-source connection to LedgerOS is a blocker. Record sources, destinations and results; see [network path details](production-acceptance.md#121-test-host-listeners-and-independent-network-paths).
+
+**Reconcile the existing books:** with writes still paused, use the recorded directory for the verified pre-upgrade checkpoint from step 2. Replace the placeholder with that directory. Snapshot output contains confidential accounting data; keep it in the protected checkpoint directory.
+
+```bash
+export LEDGEROS_CHECKPOINT_DIR=/srv/ledgeros/backups/checkpoint-REPLACE_WITH_RECORDED_NAME
+test -r "$LEDGEROS_CHECKPOINT_DIR/after.json"
+umask 077
+dc run --rm -T \
+  -v /srv/ledgeros/ops/recovery_snapshot.py:/tmp/recovery_snapshot.py:ro \
+  web python /tmp/recovery_snapshot.py > "$LEDGEROS_CHECKPOINT_DIR/post-upgrade.json"
+diff -u "$LEDGEROS_CHECKPOINT_DIR/after.json" "$LEDGEROS_CHECKPOINT_DIR/post-upgrade.json"
+```
+
+Require a successful snapshot and a `diff` exit status of 0 with no differences. Investigate any difference or error before proceeding, including changes from reviewed data migrations. Have the accountant compare recent source references, period states and control balances against the checkpoint records and approve the reconciliation. A matching snapshot alone does not prove the original accounting was correct.
+
+Docker restart and full host reboot tests are **not required for every application-only upgrade**. Perform the [restart recovery tests](production-acceptance.md#phase-12-test-denied-paths-and-restart-recovery) when required by the approved change or acceptance plan, with their maintenance, owner notification, backup and console-access prerequisites. Repeat health and network checks after each restart.
+
+If manual Compose operations have left the service unit active, bring it back into agreement during the maintenance window:
 
 ```bash
 systemctl restart ledgeros.service
 dc ps
 ```
 
-Recheck HTTPS and service health. Then resume users/integrations and the backup timer. Retain logs, release identifiers, images and the checkpoint.
+Recheck HTTPS and service health. Once all checks and reconciliation pass and the responsible owner authorizes resumption, resume users/integrations and any previously enabled backup timer using [Pause backups for maintenance](operations.md#pause-backups-for-maintenance). Retain logs, release identifiers, images and the checkpoint.
 
 ### Review deployment changes
 
