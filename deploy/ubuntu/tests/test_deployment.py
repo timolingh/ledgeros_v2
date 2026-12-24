@@ -269,3 +269,62 @@ def test_change_preserves_custom_settings_and_backups(installed):
     assert site.read_text().endswith("# local settings for ledgeros.forteresources.com\n")
     assert next(ops.glob("hostname-backup-*/ledgeros.caddy")).read_bytes() == before
     assert (ops / "hostname").read_text() == "books.example.net\n"
+
+
+def prepare_candidate(root, *args):
+    return subprocess.run(
+        [sys.executable, str(root / "release/deploy/ubuntu/prepare_upgrade.py"),
+         "--root", str(root), *args], capture_output=True, text=True,
+    )
+
+
+def test_candidate_upgrades_real_legacy_validator_without_mutating_live_files(installed):
+    ops = installed / "ops"
+    fixture = PACKAGE / "tests/fixtures/legacy-c26daec"
+    for name in ("deployment_config.py", "preflight.py"):
+        shutil.copyfile(fixture / name, ops / name)
+    (ops / "hostname").unlink()
+    (ops / "staging.caddy").unlink()
+    (ops / "nginx.conf").write_text((ops / "nginx.conf").read_text() + "# local customization\n")
+    before = {p.relative_to(ops): p.read_bytes() for p in ops.rglob("*") if p.is_file()}
+    result = prepare_candidate(installed, "--hostname", "ledgeros.forteresources.com")
+    assert result.returncode == 0, result.stderr
+    candidate = next(installed.glob("upgrade-candidate-*")) / "ops"
+    assert before == {p.relative_to(ops): p.read_bytes() for p in ops.rglob("*") if p.is_file()}
+    for name in ("runtime.env", "api_clients.yml"):
+        assert (candidate / name).read_bytes() == before[Path(name)]
+    assert (candidate / "hostname").read_text() == "ledgeros.forteresources.com\n"
+    assert (candidate / "staging.caddy").exists()
+    assert "# local customization" not in (candidate / "nginx.conf").read_text()
+    assert "Review all configuration differences" in result.stdout
+    assert "@DEPLOY_ROOT@" not in (candidate / "compose.server.yml").read_text()
+    assert str(installed / "release") in (candidate / "compose.server.yml").read_text()
+    check = subprocess.run([sys.executable, str(candidate / "preflight.py"), "--config-only"], capture_output=True, text=True)
+    assert check.returncode == 0, check.stderr
+    secret = env_values(installed)["POSTGRES_PASSWORD"]
+    assert secret not in result.stdout + result.stderr
+
+
+def test_candidate_requires_verified_legacy_name_and_rejects_rename(installed):
+    assert prepare_candidate(installed, "--hostname", "other.example.net").returncode
+    (installed / "ops/hostname").unlink()
+    assert prepare_candidate(installed).returncode
+    assert not list(installed.glob("upgrade-candidate-*"))
+
+
+def test_candidate_rejects_secret_symlink(installed):
+    secret = installed / "ops/runtime.env"
+    external = installed / "saved.env"
+    secret.rename(external)
+    secret.symlink_to(external)
+    assert prepare_candidate(installed).returncode
+    assert not list(installed.glob("upgrade-candidate-*"))
+
+
+def test_candidate_for_current_installation_preserves_credentials(installed):
+    result = prepare_candidate(installed)
+    assert result.returncode == 0, result.stderr
+    candidate = next(installed.glob("upgrade-candidate-*")) / "ops"
+    assert (candidate / "runtime.env").read_bytes() == (installed / "ops/runtime.env").read_bytes()
+    assert stat.S_IMODE(candidate.stat().st_mode) == 0o700
+    assert stat.S_IMODE((candidate / "runtime.env").stat().st_mode) == 0o600

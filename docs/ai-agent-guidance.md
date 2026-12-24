@@ -247,3 +247,14 @@ Every implementation handoff must include:
 - Deferred items.
 - Known risks.
 - Manual acceptance steps.
+
+## 16. Clear status and crisp language
+
+- Answer the user's question directly before explaining.
+- Distinguish current facts, planned actions, completed edits, and verified results. Never leave the user to infer which one you mean.
+- Use explicit status: "The guide currently puts Nginx first," "I will move Django first," or "The guide now puts Django first."
+- Do not use "should" to report status. "The guide should present Django as the default" does not say whether it does. Reserve "should" for a clearly identified recommendation or expectation.
+- Inspect the relevant file before describing its current contents. If you have not checked, say so.
+- An edit is not verification. State what changed and what was actually checked; identify any remaining work plainly.
+- Close every announced action with evidence or an explicit incomplete status. For a documentation edit, link the changed file and quote the relevant new text or show a concise diff. For execution or verification, report the observed result. A promise or file link alone is not evidence of completion.
+- Use short, concrete sentences. Remove vague qualifiers, unnecessary preambles, and repeated assurances.

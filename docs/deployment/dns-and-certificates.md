@@ -2,6 +2,76 @@
 
 [Return to the installation guide](../deployment-manual.md).
 
+## Infrastructure entry and handoff
+
+This module owns private/public DNS, Caddy and certificate lifecycle. Legacy phase numbers are retained for existing links; they describe infrastructure stages, not a requirement to repeat application setup. Use the [production runbook](../deployment-manual.md) for application installation, upgrade and acceptance.
+
+**New infrastructure:** choose hostname/IP and approved network access in the runbook worksheet. Create the infrastructure helper below, complete DNS/IAM (Phase 5), and prepare Caddy (Phase 6). Site validation in 6.5–6.6 needs the application installer to have generated its fragment and preflight. Return to the runbook for local backend startup, then complete staging/activation here (Phases 9–10) and return for client/network acceptance.
+
+**Existing working infrastructure:** inspect the actual private hostname/address, module-enabled Caddy, imported site, service environment and storage locations. Verify DNS resolves to the approved address; inspect current certificate SAN/expiry and renewal evidence. Compare the generated application fragment and actual upstream `127.0.0.1:18080`, then use Phase 10.3 for read-only effective-route and trusted-health checks once the backend is ready. Do not recreate zones/keys, reload unchanged Caddy or request new certificates merely because the application was reinstalled. An existing certificate does not prove a newly changed credential can renew it.
+
+Record the hostname, private IP, backend, actual imported file/admin endpoint, Caddy owner, credential/storage recovery locations (not secret contents), certificate/renewal evidence and outstanding items. Changed proxy, hostname or credentials use the relevant change path here. Preserve unrelated sites and shared global settings.
+
+## Infrastructure shell inputs
+
+**Where:** Ubuntu root. The name and IP come from the infrastructure worksheet; application installation is not required for DNS provisioning. Create this small, non-secret operator helper once for the remainder of the runbook; it is not an installer feature. Record the intended hostname explicitly so infrastructure provisioning does not depend on installed application files. Compare it with ops/hostname once application setup is complete. Revisit the DNS parameters when a hostname or delegated zone changes. On existing installations merge the function below into the helper, preserving approved site values. Earlier versions always inspected the live directory even when passed a candidate argument. Never source application or Caddy environment files.
+
+```bash
+umask 077
+nano /root/ledgeros-infrastructure.sh
+```
+
+File contents: replace illustrative values with the worksheet. The actual Cloud project ID and assigned NS can remain explicit placeholders until Step 5. Do not proceed with placeholder values at a dependent step.
+
+```bash
+APP_HOST='ledgeros.example.net'
+export APP_HOST
+export SERVER_IP='192.168.50.20'
+export PARENT_DOMAIN='example.net'
+export DNS_ZONE='acme.example.net'
+export CHALLENGE_NAME="_acme-challenge.$APP_HOST"
+export ACME_DNS_TARGET='ledgeros.acme.example.net'
+export ACME_EMAIL='ops@example.net'
+export GCP_PROJECT='REPLACE_WITH_ACTUAL_PROJECT_ID'
+export ASSIGNED_NS='REPLACE_WITH_ACTUAL_ASSIGNED_NS'
+
+check_ledgeros_site() {
+  (
+    set -o pipefail
+    case "${1:-}" in
+      candidate) config_dir=/etc/ledgeros-candidate ;;
+      live) config_dir=/etc/caddy ;;
+      *) echo "Use check_ledgeros_site candidate or check_ledgeros_site live" >&2; exit 2 ;;
+    esac
+    systemd-run --quiet --wait --pipe --collect --property=User=caddy \
+      --property=EnvironmentFile=/etc/caddy/cloud-dns.env \
+      /usr/bin/caddy adapt --validate --config "$config_dir/Caddyfile" \
+        --adapter caddyfile |
+      python3 /srv/ledgeros/ops/preflight.py --config-only --caddy-json \
+        --imported-site "$config_dir/sites/ledgeros.caddy"
+  )
+}
+```
+
+The helper contains shell code and non-secret settings; make it root-owned, not world-writable. The candidate Caddy check is usable after Caddy is configured (Step 6); the subshell checks the whole pipeline's exit status. It sends adapted JSON directly to preflight instead of dumping it. If a nonstandard shared proxy is used, the proxy owner must adapt the service environment and config path to the actual setup.
+
+```bash
+chown root:root /root/ledgeros-infrastructure.sh
+chmod 0600 /root/ledgeros-infrastructure.sh
+bash -n /root/ledgeros-infrastructure.sh
+. /root/ledgeros-infrastructure.sh
+printf '%s\n' "$APP_HOST" "$SERVER_IP" "$PARENT_DOMAIN" "$DNS_ZONE" \
+  "$CHALLENGE_NAME" "$ACME_DNS_TARGET" "$ACME_EMAIL"
+```
+
+Expected: actual hostname, private IP and planned DNS values, not the example domain. GCP_PROJECT and ASSIGNED_NS may remain marked pending until their provisioning steps; set the actual values before any command that consumes them. Once application setup has run, confirm `APP_HOST` against `cat /srv/ledgeros/ops/hostname`. DNS-only provisioning does not require that file. Shell variables/functions disappear when you log out; after each SSH reconnect:
+
+```bash
+sudo -i
+. /root/ledgeros-infrastructure.sh
+```
+
+
 ## In this reference
 
 - [5. Public DNS and Cloud IAM](#phase-5-establish-public-certificate-validation-and-authorize-caddy): one-time delegation, project, billing and software identity. Reuse an existing approved dedicated arrangement only after verifying it.
@@ -9,7 +79,7 @@
 - [9. Isolated staging issuance](#phase-9-test-dns-authorization-in-isolated-caddy-staging): test API authorization and cleanup without touching production.
 - [10. Activate and verify production](#phase-10-activate-production-https-in-shared-caddy): effective route, trust, actual binary, renewal/cleanup.
 
-Run Ubuntu commands as root with the [operator helper](configuration-reference.md#shell-conventions) loaded unless a step states otherwise. Do not repeat cloud provisioning or shared service installation if the owner has already provided and verified the required resources.
+Run Ubuntu commands as root with the [operator helper](#infrastructure-shell-inputs) loaded unless a step states otherwise. Do not repeat cloud provisioning or shared service installation if the owner has already provided and verified the required resources.
 
 ## Phase 5. Establish public certificate validation and authorize Caddy
 
@@ -34,7 +104,7 @@ The child NS delegation and challenge CNAME are permanent. Caddy writes the shor
 
 ### 5.2 Check authority, existing records and DNSSEC
 
-**Location:** Ubuntu root (load the root operator helper from [shell conventions](configuration-reference.md#shell-conventions)) or workstation with actual values. Ask the public DNS owner to confirm the authoritative editor account and approve the new child/alias. On Ubuntu run:
+**Location:** Ubuntu root (load the root operator helper from [shell conventions](#infrastructure-shell-inputs)) or workstation with actual values. Ask the public DNS owner to confirm the authoritative editor account and approve the new child/alias. On Ubuntu run:
 
 ```bash
 dig +trace NS "$PARENT_DOMAIN"
@@ -90,9 +160,9 @@ Select the dedicated project at the top of [API Library](https://console.cloud.g
 On Ubuntu / root, update the worksheet helper with the **recorded actual** project ID:
 
 ```bash
-nano /root/ledgeros-site.sh
-bash -n /root/ledgeros-site.sh
-. /root/ledgeros-site.sh
+nano /root/ledgeros-infrastructure.sh
+bash -n /root/ledgeros-infrastructure.sh
+. /root/ledgeros-infrastructure.sh
 printf 'Cloud project ID: %s\n' "$GCP_PROJECT"
 ```
 
@@ -144,7 +214,7 @@ ASSIGNED_NS='REPLACE_WITH_ACTUAL_ASSIGNED_NS'
 dig @"$ASSIGNED_NS" "$DNS_ZONE" SOA
 ```
 
-After verifying the direct authoritative result, record one actual assigned NS in `ASSIGNED_NS` in `/root/ledgeros-site.sh`, validate with `bash -n`, and reload the helper. Expected: trace ends at assigned nameservers; recursive NS set matches Cloud Console; SOA identifies the same zone; direct response has `aa` (authoritative) and `NOERROR`. Example abbreviated output uses `NS_1`, `NS_2`, etc. solely as labels for the actual nameservers:
+After verifying the direct authoritative result, record one actual assigned NS in `ASSIGNED_NS` in `/root/ledgeros-infrastructure.sh`, validate with `bash -n`, and reload the helper. Expected: trace ends at assigned nameservers; recursive NS set matches Cloud Console; SOA identifies the same zone; direct response has `aa` (authoritative) and `NOERROR`. Example abbreviated output uses `NS_1`, `NS_2`, etc. solely as labels for the actual nameservers:
 
 ```text
 acme.example.net.  IN NS  NS_1.
@@ -210,7 +280,7 @@ The documented baseline uses an approved JSON service-account key. A staging iss
 
 If "Service account key creation is disabled" or `FAILED_PRECONDITION` appears, stop. The organization may enforce `iam.disableServiceAccountKeyCreation` or the newer managed equivalent. This is a security control, not a broken console. Ask the authorized security/org-policy owner to review the effective constraints for the dedicated project in [Organization Policies](https://console.cloud.google.com/iam-admin/orgpolicies). The owner must approve a keyless path or an explicitly scoped exception for this project/identity (if policy supports it), with time limit, authorization, effective policy evidence and restoration plan. Google documents [project/tag exemptions and troubleshooting](https://cloud.google.com/iam/docs/troubleshoot-org-policies) and [key creation](https://cloud.google.com/iam/docs/keys-create-delete); follow the current applicable policy, not a blanket organization override. If an exception is approved, verify effective scope before creating the key, then restore the approved inherited restriction/exception state and confirm it after issuance. Restoring a key-creation prohibition does not revoke an already issued key; rotate/revoke separately. If no approved path exists, deployment is blocked. Record actual approval and residual risk; do not claim an exception was restored without evidence.
 
-**Gate 5:** actual project ID, billing/API, NS/SOA/CNAME evidence, IAM scope and credential approval recorded. DNS-01 API capability is not proven until Phase 9. Return to [Step 6](../deployment-manual.md#6-prepare-caddy) and use Phase 6 below.
+**Gate 5:** actual project ID, billing/API, NS/SOA/CNAME evidence, IAM scope and credential approval recorded. DNS-01 API capability is not proven until Phase 9. Return to [Step 6](../deployment-manual.md#6-validate-the-applicationinfrastructure-boundary) and use Phase 6 below.
 
 ## Phase 6. Prepare the shared host Caddy service
 
@@ -408,7 +478,7 @@ The standard service uses persistent data under `/var/lib/caddy/.local/share/cad
 
 **Location:** Ubuntu root with the Caddy owner. Build a separate copy under `/etc/ledgeros-candidate`. Until Phase 10 keep the production Caddyfile and its imports in place so an unrelated reload or reboot cannot activate the proposed site.
 
-These commands assume the standard service user, a regular Caddyfile and relative `import sites/*.caddy`. Check the current imports with the owner first. For symlinks, absolute imports, nested dependencies or custom layouts, have the owner prepare an equivalent isolated tree and adapt the helper paths. Confirm that no live import includes the candidate directory. For an existing LedgerOS site, follow [hostname adoption](upgrade.md#change-or-adopt-a-hostname) and merge reviewed local customizations into the generated source before copying.
+These commands assume the standard service user, a regular Caddyfile and relative `import sites/*.caddy`. Check the current imports with the owner first. For symlinks, absolute imports, nested dependencies or custom layouts, have the owner prepare an equivalent isolated tree and adapt the helper paths. Confirm that no live import includes the candidate directory. For an existing LedgerOS site, follow [hostname adoption](../deployment-manual.md#change-the-application-hostname) and merge reviewed local customizations into the generated source before copying.
 
 ```bash
 python3 /srv/ledgeros/ops/preflight.py --config-only
@@ -471,10 +541,10 @@ For an existing shared proxy, work in the candidate copy and preserve the existi
 
 ### 6.6 Verify the effective configuration before activation
 
-**Location:** Ubuntu root / shared Caddy owner. Load the [operator helper](configuration-reference.md#shell-conventions). It uses the shipped preflight, not a new installer script. Check source, import and effective route:
+**Location:** Ubuntu root / shared Caddy owner. Load the [operator helper](#infrastructure-shell-inputs). It uses the shipped preflight, not a new installer script. Check source, import and effective route:
 
 ```bash
-. /root/ledgeros-site.sh
+. /root/ledgeros-infrastructure.sh
 cat /srv/ledgeros/ops/hostname
 grep -nF 'import sites/*.caddy' /etc/ledgeros-candidate/Caddyfile
 python3 /srv/ledgeros/ops/preflight.py --config-only \
@@ -504,7 +574,7 @@ Require no listener on TCP/UDP 18443. A nonexistent transient unit is normal bef
 Use the generated staging fragment (it already contains the canonical hostname and reads `ACME_EMAIL`, `GCP_PROJECT` and `ACME_DNS_TARGET` from the service environment). First check the production candidate and create the separate staging directories. On a first run, copy the generated fragment. For an existing retained test, preserve its configuration/storage and compare the approved settings before reusing them. If the default port is unavailable, change only the staging test copy with owner approval; substitute that port in every check.
 
 ```bash
-. /root/ledgeros-site.sh
+. /root/ledgeros-infrastructure.sh
 check_ledgeros_site candidate
 install -d -o caddy -g caddy -m 0700 /var/lib/ledgeros-acme-staging
 install -d -o caddy -g caddy -m 0700 \
@@ -620,7 +690,7 @@ Production activation after successful staging issuance may be authorized while 
 
 **Location:** Cloud IAM and Caddy owners / approved workstation and Ubuntu root. Preserve active credentials until a replacement has been tested (unless compromise suspected: revoke promptly and coordinate recovery). Create approved replacement identity/key or renewable ADC; keep least privilege. Securely transfer it as in 6.3 to a separate protected file, create a separate root-only test env file with same project/target and new credential path, and use 9.1–9.3 with an unused loopback port, separately named unit and fresh isolated data/config directory. Review substitutions before running; coordinate challenge exclusivity. Successful staging issuance and cleanup demonstrate the replacement API access. Record evidence and stop test. During approved maintenance, preserve old active file securely, install replacement with root:caddy 0640, verify service-user access, update approved env path if needed and restart shared Caddy. Check running process, health and trusted certificate; monitor renewal. Existing valid production certificate alone does not prove new DNS credential works (staging test provides that evidence). Revoke old key in Cloud IAM → Service Accounts → account → Keys → select exact old key ID → Delete only after approved replacement succeeds; never delete new key by guessing. Verify old key gone, record ID/date and retention-aware disposal of old copies. Maintain recovery owner, approved secret store or reproducible replacement procedure. If a keyless design is used, rotate/revoke its upstream identity per its owner-tested procedure.
 
-**Gate 9:** staging issuance, served exact-name certificate, TXT cleanup, chosen renewal route and pending/observed renewal evidence documented. No untrusted cert in client trust store. Return to [Step 10](../deployment-manual.md#10-activate-trusted-https).
+**Gate 9:** staging issuance, served exact-name certificate, TXT cleanup, chosen renewal route and pending/observed renewal evidence documented. No untrusted cert in client trust store. Continue to Phase 10 below, then return to the production runbook for application verification.
 
 ## Phase 10. Activate production HTTPS in shared Caddy
 
@@ -628,7 +698,7 @@ Production activation after successful staging issuance may be authorized while 
 
 ### 10.1 Recheck exact hostname, env, binary and service config
 
-Load the [operator helper](configuration-reference.md#shell-conventions) if in a new shell. Before any production certificate request:
+Load the [operator helper](#infrastructure-shell-inputs) if in a new shell. Before any production certificate request:
 
 ```bash
 head -n 1 /srv/ledgeros/ops/ledgeros.caddy
@@ -683,7 +753,7 @@ On both paths validate the actual files as the service user before activation.
 check_ledgeros_site live
 ```
 
-Require `Configuration checks passed`. On failure stop, restore the saved main file and prior LedgerOS fragment (move a newly added fragment outside the import directory if previously absent), and have the owner validate the restored configuration before releasing the change window. On success continue with [Step 10](../deployment-manual.md#10-activate-trusted-https) at `systemctl enable` or follow 10.2 below once.
+Require `Configuration checks passed`. On failure stop, restore the saved main file and prior LedgerOS fragment (move a newly added fragment outside the import directory if previously absent), and have the owner validate the restored configuration before releasing the change window. On success follow 10.2 below once, then return to [Step 10 verification](../deployment-manual.md#10-activate-trusted-https).
 
 ### 10.2 Enable and apply the correct service action
 
@@ -759,7 +829,7 @@ openssl s_client -connect "$SERVER_IP:443" -servername "$APP_HOST" \
   </dev/null 2>/dev/null \
   | openssl x509 -noout -subject -issuer -serial -dates -ext subjectAltName
 ss -lntp
-dc port gateway 8080
+/srv/ledgeros/ops/compose.sh port gateway 8080
 ```
 
 Require exact SAN, trusted production issuer (not staging), expected validity dates, Caddy private address TCP 443, gateway `127.0.0.1:18080`, administration local-only (normally localhost:2019). Port 80 must not serve LedgerOS; on a dedicated proxy it should not listen. Coordinate other approved shared sites explicitly; remote denied tests in Phase 12 are mandatory. If staging remains active its port is loopback only; check both TCP and UDP listeners with `ss -lntup`.

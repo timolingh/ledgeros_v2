@@ -4,7 +4,13 @@ The [product requirements document](docs/PRD.md) describes current functionality
 
 The [user manual](docs/user-manual.md) explains bookkeeping workflows, accounting controls, and period-end work. Its [rubric review](docs/user-manual-review.md) records the drafting assessment and verification limits.
 
-The [Ubuntu deployment package](deploy/ubuntu/README.md) installs Docker configuration, scripts and service templates under `/srv/ledgeros`, generates secrets and preserves existing configuration. Follow the [deployment manual](docs/deployment-manual.md) for internal HTTPS at the configured hostname through shared Caddy, automatic TLS via Google Cloud DNS, systemd, network controls, backups and recovery. Its [rubric assessment](docs/deployment-manual-review.md) records the review and verification limits.
+Choose your workflow:
+
+- [Development and testing](docs/development.md): start locally through Nginx or use the existing direct Django workflow.
+- [Production runbook](docs/deployment-manual.md): installation, upgrade, rollback, deliberate reinstall, backups and acceptance in one document.
+- [DNS, Caddy and certificates](docs/deployment/dns-and-certificates.md): provision or reuse the separate infrastructure layer.
+
+The [Ubuntu deployment package](deploy/ubuntu/README.md) supplies the installer and templates. Setup preserves installed files; switching source revisions does not upgrade them. The new upgrade preparation tool requires a release containing it and is not available in `v0.2.0-alpha`. See [validation evidence and remaining work](docs/deployment/maintainer-notes.md).
 
 [Archived documentation](archived_docs/INDEX.md) · [Agent instructions](CLAUDE.md)
 
