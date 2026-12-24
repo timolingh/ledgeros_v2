@@ -71,6 +71,8 @@ Record actual values in a protected copy of this table. The examples are consist
 | ACME contact (`ACME_EMAIL`) | Monitored organization address | |
 | Application root | `/srv/ledgeros` | |
 | Backend | `127.0.0.1:18080` (container gateway port 8080) | |
+| Imported Caddy site and local admin endpoint | Normally `/etc/caddy/sites/ledgeros.caddy` and `http://localhost:2019` | |
+| Infrastructure status | New preparation complete / existing checks passed / blocked; date and evidence | |
 | Approved LAN and VPN source CIDRs | Confirm actual source addresses at server, not guessed | |
 | Approved SSH management sources | Preserve access and test second session | |
 | Internal resolver, public DNS editor, firewall owner | Names, addresses/console and contacts | |
@@ -436,11 +438,19 @@ A missing optional command is not a failed acceptance test. Record the approved 
 
 ## 5. Establish or reuse DNS and certificate infrastructure
 
-Choose once: **new infrastructure** or **existing working infrastructure**. Use the separate [DNS, Caddy and certificate module](deployment/dns-and-certificates.md#infrastructure-entry-and-handoff). It owns private/public DNS, credentials, Caddy and certificate storage. Record APP_HOST, SERVER_IP, backend `127.0.0.1:18080`, actual imported site/admin endpoint and infrastructure status in the worksheet.
+This step prepares DNS and Caddy. The application does not need to be running yet. Choose the path that matches this hostname and server:
 
-For new infrastructure, complete that module's DNS and Caddy preparation, then return here. For an existing verified site, use its reuse checks; do not repeat zone creation, key creation or certificate issuance. Maintain approved network restrictions and maintenance access during application initialization.
+| Your situation | Do this now | Where to resume |
+|---|---|---|
+| DNS, Caddy or certificates have not been configured for this site | In the infrastructure module, create the [shell helper](deployment/dns-and-certificates.md#infrastructure-shell-inputs), then complete **Phase 5 and Phase 6 through section 6.6**. Stop there; do not run Phases 9 or 10 yet. | Return to **Step 6 below**. |
+| This same hostname and server already have working DNS, Caddy and a trusted certificate, including when reinstalling only LedgerOS | Complete the module's [existing-site checks](deployment/dns-and-certificates.md#reuse-an-existing-site). Keep the existing DNS records, credentials, Caddy configuration and certificate storage. | Return to **Step 6 below**, using its existing-site commands. |
+| The existing setup is incomplete, has failed checks, or needs a hostname, proxy or credential change | Resolve the specific issue using the relevant infrastructure-module section. Do not rerun all provisioning commands over an existing setup. | Continue to **Step 6** only after the preparation or reuse checks pass. |
 
-**Checkpoint 5:** infrastructure owner has recorded prerequisites or existing-state evidence. Backend health and final HTTPS checks follow after application startup.
+Record the actual hostname (`APP_HOST`), server IP (`SERVER_IP`), backend (`127.0.0.1:18080`), imported Caddy site path, local Caddy admin endpoint, and check results in the [installation worksheet](#11-complete-the-worksheet). “Imported site” means the site file loaded by the main Caddyfile; “admin endpoint” means Caddy's local configuration API, normally `http://localhost:2019`.
+
+Keep the network restrictions from Step 4 in place and retain SSH access. Application initialization happens in Step 7; certificate issuance evidence and final HTTPS checks happen in Steps 9 and 10.
+
+**Checkpoint 5:** either infrastructure-module section 6.6 passed for the prepared candidate, or the existing-site checks passed. The worksheet records which path you used and the actual configuration paths. Continue to Step 6.
 
 ## 6. Validate the application/infrastructure boundary
 

@@ -12,6 +12,30 @@ This module owns private/public DNS, Caddy and certificate lifecycle. Legacy pha
 
 Record the hostname, private IP, backend, actual imported file/admin endpoint, Caddy owner, credential/storage recovery locations (not secret contents), certificate/renewal evidence and outstanding items. Changed proxy, hostname or credentials use the relevant change path here. Preserve unrelated sites and shared global settings.
 
+### Reuse an existing site
+
+Use this path when retaining DNS and Caddy for the same hostname and server, including an application-only reinstall. Run these read-only checks as Ubuntu root after loading the application helper created in runbook Step 3:
+
+```bash
+. /root/ledgeros-site.sh
+getent ahostsv4 "$APP_HOST"
+systemctl is-active caddy
+caddy list-modules | grep -F dns.providers.googleclouddns
+cat /etc/caddy/sites/ledgeros.caddy
+set -o pipefail
+curl --fail --silent --show-error http://localhost:2019/config/ |
+  python3 /srv/ledgeros/ops/preflight.py --config-only --caddy-json \
+    --imported-site /etc/caddy/sites/ledgeros.caddy
+openssl s_client -connect "$SERVER_IP:443" -servername "$APP_HOST" \
+  -verify_hostname "$APP_HOST" -verify_return_error </dev/null
+```
+
+Use the actual imported file and local admin endpoint if they differ from these defaults. Require the approved server IP, `active`, the Google Cloud DNS module, the expected hostname and upstream `127.0.0.1:18080`, `Configuration checks passed`, and successful certificate verification (`Verify return code: 0 (ok)`). The TLS handshake does not require the application backend to be running. A stopped backend may return HTTP 502 until runbook Step 7; do not use the application health URL as this step's gate.
+
+Confirm the Caddy owner has recorded the service environment, credential and certificate-storage locations, recovery access, and renewal status. Record locations and evidence, never secret contents. A valid certificate does not prove renewal works: retain that outstanding check for runbook Step 9 if renewal evidence is missing.
+
+If any check fails, resolve that failure before continuing. Do not recreate DNS zones, replace keys, delete certificate storage, or reload unchanged Caddy as part of reuse. After the checks pass, return to [runbook Step 6](../deployment-manual.md#6-validate-the-applicationinfrastructure-boundary). Final application health and HTTPS checks occur after startup.
+
 ## Infrastructure shell inputs
 
 **Where:** Ubuntu root. The name and IP come from the infrastructure worksheet; application installation is not required for DNS provisioning. Create this small, non-secret operator helper once for the remainder of the runbook; it is not an installer feature. Record the intended hostname explicitly so infrastructure provisioning does not depend on installed application files. Compare it with ops/hostname once application setup is complete. Revisit the DNS parameters when a hostname or delegated zone changes. On existing installations merge the function below into the helper, preserving approved site values. Earlier versions always inspected the live directory even when passed a candidate argument. Never source application or Caddy environment files.
@@ -554,7 +578,7 @@ check_ledgeros_site candidate
 
 For the default import expect the import line, canonical name, and two successful configuration checks. An alternative import is acceptable only when reviewed and the actual route and imported file are checked with matching paths. The candidate check adapts the complete Caddyfile as the service user with the service environment and checks one route for the canonical hostname to the loopback backend. It neither starts the site nor demonstrates DNS API authorization. If it fails, inspect the named file, stale site imports or service environment; fix through the generated config and shared proxy review, not additional conflicting site blocks. Repeat immediately before staging and production activation.
 
-**Gate 6:** module, environment, protected credential, candidate site and candidate route verified. Return to [Step 7](../deployment-manual.md#7-initialize-the-application).
+**Gate 6:** module, environment, protected credential, candidate site and candidate route verified. Stop here and return to [runbook Step 6](../deployment-manual.md#6-validate-the-applicationinfrastructure-boundary), then initialize the application in Step 7. Runbook Steps 9 and 10 send you back here for issuance evidence and activation.
 
 
 ## Phase 9. Test DNS authorization in isolated Caddy staging
