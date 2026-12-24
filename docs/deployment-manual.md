@@ -334,14 +334,36 @@ python3 /srv/ledgeros/ops/preflight.py
 
 Require `Preflight passed`. The image-tag notice is non-blocking during evaluation, but review/pin, rebuild and retest before acceptance. Resolve any nonzero exit or `Preflight stopped`. Never print unfiltered `dc config` because it can contain secrets.
 
-After `dc build web`, retain the image's local ID, architecture and package inventory:
+Build the application image, then save its identity and installed Python package list. Run each command below separately in the same root shell. Stop if any command fails. The first command defines `dc` for this terminal; it does not start services.
 
 ```bash
-dc run --rm --no-deps web pip freeze
-docker image inspect ledgeros-server:initial --format '{{.Id}} {{.Os}}/{{.Architecture}}'
+dc() { /srv/ledgeros/ops/compose.sh "$@"; }
+dc build web
 ```
 
-Substitute the actual `LEDGEROS_APP_IMAGE` tag in the second command. Locally built images might not have a registry digest. Save a reviewed image archive/checksum or protected registry copy as in [upgrade and rollback](#upgrade-an-existing-installation); use a unique release tag for each different build. Include the release commit and inventories in the recovery set.
+Expect the build to finish successfully. Then create a protected directory for the deployment record and read the configured application image name without loading the secrets file as shell code:
+
+```bash
+umask 077
+BUILD_RECORD=$(mktemp -d /root/ledgeros-build-XXXXXXXX)
+APP_IMAGE=$(sed -n 's/^LEDGEROS_APP_IMAGE=//p' /srv/ledgeros/ops/runtime.env)
+test -n "$APP_IMAGE"
+printf 'Image: %s\nRecord directory: %s\n' "$APP_IMAGE" "$BUILD_RECORD"
+```
+
+Save and display the release commit, package list, image ID and operating system/architecture:
+
+```bash
+set -o pipefail
+git -C /srv/ledgeros/release rev-parse HEAD | tee "$BUILD_RECORD/release-commit.txt"
+dc run --rm --no-deps web pip freeze | tee "$BUILD_RECORD/python-packages.txt"
+docker image inspect "$APP_IMAGE" --format '{{.Id}} {{.Os}}/{{.Architecture}}' \
+  | tee "$BUILD_RECORD/image-identity.txt"
+```
+
+Expect a Git commit, Python package/version lines, and an image identity such as `sha256:… linux/amd64` (the architecture may differ). The outputs are now saved in the printed record directory; add that directory's path to your deployment worksheet and include its contents in the recovery set. The package command runs a temporary container and removes it afterward. These commands do not start the application service.
+
+Locally built images might not have a registry digest. The text records above do not back up the image itself. Save a reviewed image archive/checksum or protected registry copy as in [upgrade and rollback](#upgrade-an-existing-installation); use a unique release tag for each different build.
 
 #### Security and application limitations
 
