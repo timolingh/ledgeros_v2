@@ -1,40 +1,63 @@
-# Maintainer notes — Issue #53
+# Deployment validation and maintenance
 
-[Return to the installation guide](../deployment-manual.md).
+The [production runbook](../deployment-manual.md) is the executable application document. [Infrastructure](dns-and-certificates.md) and [development](../development.md) have separate entry points. Former application chapters retain compatibility headings and links only; update the runbook rather than reintroducing competing procedures.
 
-## Scope and source
+## Release applicability
 
-The [installation guide](../deployment-manual.md) covers a fresh installation in 14 steps. Keep the reference chapters alongside the guide so links resolve within each release.
+The consolidated runbook adds `deploy/ubuntu/prepare_upgrade.py`. It is not present in `v0.2.0-alpha`; publish it in a new reviewed release before directing an operator to use that upgrade path. A source checkout, installed ops directory and running image can be three different versions. Record all three. `setup.py` still preserves installed files and is not an upgrade command.
 
-- [Issue #53](https://github.com/timolingh/ledgeros_v2/issues/53): runbook clarity, reproducibility and independent validation (open).
-- [Issue #52](https://github.com/timolingh/ledgeros_v2/issues/52): closed; shipped hostname configuration, generation, explicit change/adoption and preflight improvements are incorporated. Removed the earlier workaround and do not invent flags for private IP or DNS credentials.
-- [Issue #49](https://github.com/timolingh/ledgeros_v2/issues/49): closed; delegated DNS architecture retained.
-- [Installer](../../deploy/ubuntu/setup.py), [preflight](../../deploy/ubuntu/templates/preflight.py), [staging template](../../deploy/ubuntu/templates/staging.caddy), [boot unit](../../deploy/ubuntu/templates/systemd/ledgeros.service), [backup timer](../../deploy/ubuntu/templates/systemd/ledgeros-backup.timer), [deployment tests](../../deploy/ubuntu/tests/test_deployment.py).
+The candidate tool renders new scripts/settings/units in a private directory, retains existing runtime credentials and integration configuration, and leaves the live installation untouched. Review custom configuration before promotion. The tool deliberately does not automate service changes, schema migration, proxy activation or accounting reconciliation.
 
-The main guide keeps the existing repository README anchor names `install-boot-services` and `change-or-adopt-a-hostname` to preserve those inbound links. Review any other inbound links in repository docs and update to new reference paths when merging.
+## Executed checks for the consolidation
 
-External technical references reviewed include [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/), [Caddy custom build integration](https://caddyserver.com/docs/build), [Cloud DNS pricing](https://cloud.google.com/dns/pricing), [Cloud billing](https://docs.cloud.google.com/billing/docs/how-to/modify-project), and [Google key policy](https://docs.cloud.google.com/iam/docs/best-practices-for-managing-service-account-keys). Console labels and pricing may change; owner approval and current provider documentation govern. Not every external link was re-opened.
+Validation was run in the isolated `ledgeros-docs-qa` Compose project on Docker Desktop, with the new Nginx development file. It did not operate on docker-forte, shared Caddy, DNS or production books.
 
-## Editorial decisions
+- Built the development image; initialized a new PostgreSQL database; applied migrations; collected 154 static files; started healthy database/web and the Nginx gateway.
+- Django system checks and migration-drift checks passed.
+- The full application/deployment pytest suite passed (216 tests). All 31 deployment tests also passed in a targeted rerun after the final directory-ownership guard. Six existing Django CheckConstraint deprecation warnings remain.
+- Added candidate-preparation coverage using the actual pre-hostname validator/configuration pair from commit `c26daec`, absent hostname/staging files and a local Nginx customization. Checks cover untouched live files, retained credentials/registry, rendered target paths, successful candidate configuration preflight and rejected rename/missing-name/symlink inputs.
+- Nginx configuration validation and the HTTP smoke test passed: health, collected CSS, CSRF login and protected password change. A Compose down/up cycle retained database/static storage and passed the smoke test again. The isolated QA containers and volumes were removed after validation.
+- Bash syntax and local-link checks run through `scripts/check_deployment_docs.py` without executing documentation blocks.
 
-- Recommended fresh deployment uses the shipped setup and preflight, not a copy/pasted hostname substitution script. Existing adoption/change is separate. The shell helper contains only non-secret site values and short command wrappers; it reads the installed hostname.
-- Keep the main path concise, with linked, self-contained cloud, Caddy, security and recovery procedures. One-time external approval steps cannot be automated by the application. Do not pretend Caddy, IP, DNS/IAM or network changes are managed by the installer.
-- Preserve staging issuance and actual automatic renewal as separate checks. Observing the first production renewal instead of maintaining a second staging service is an explicitly proposed owner-approved alternative, not a default relaxation.
-- Use a single progress record; no unobserved checks shown as passed. Reference examples use reserved domains and illustrative addresses, not private installation values.
-- Keep all navigation in Markdown; no raw HTML anchors or generated interactive widgets.
+The local Docker Engine is 25.0.3. It is suitable for these isolated development checks but does not meet this runbook's production Engine 28+ baseline. Installer tests use temporary paths and stub external Docker commands where appropriate. No real Ubuntu systemd, host firewall, DNS issuance or renewal result is implied by these tests.
+
+## Reproduce local validation
+
+From a development checkout, use a unique disposable project; do not reuse production project names or volumes. Run the development guide's build/migration/collectstatic/start sequence with `docker compose -p YOUR_QA_PROJECT -f docker-compose.nginx-dev.yml` in place of `dev`. Then run in its web container:
+
+```bash
+python scripts/check_deployment_docs.py
+python manage.py check
+python manage.py makemigrations --check --dry-run
+pytest
+python scripts/smoke_nginx_development.py
+```
+
+The smoke script requires a running gateway and disposable Nginx-development settings. It checks health, CSS, login and a CSRF-protected password change with a temporary admin that is deleted afterwards. It must not be pointed at production data.
 
 ## Validation and limitations
 
-Static checks passed for 133 Bash blocks, one embedded Python snippet and 109 internal links. The deployment test suite passed all 27 tests during review. A network-isolated Docker check used a generated alternate hostname, a shared Caddyfile with an unrelated site and a Caddy binary with Google Cloud DNS support. It verified that candidate preparation left live imports intact, both candidate and promoted routes passed preflight, the unrelated site was preserved and the staging check rejected a production CA URL. The test ran Caddy as the service user with fixture environment values in place of systemd. Ubuntu boot, live DNS, certificate issuance, renewal and independent operator acceptance remain pending.
+These required scenarios remain separate from local test success:
 
-Before closing #53:
+| Scenario | Remaining evidence |
+|---|---|
+| Fresh Ubuntu install | Independent operator follows runbook from empty host/storage; real service units, private access and production prerequisites verified |
+| Existing DNS/Caddy reuse | Application install and deliberate reinstall preserve actual certificates, credentials and unrelated shared sites |
+| Real upgrade with books | Full supported old-to-new release transition, image retention, custom unit/settings merge, migrations and accounting reconciliation |
+| Legacy mixed installation | End-to-end upgrade from old installed scripts/new source on Ubuntu; fixture preparation checks alone do not certify promotion/recovery |
+| Failed/interrupted upgrade and rollback | Failure before/after migration, reconnect checkpoints, schema-compatible rollback and separate incompatible-schema restore/cutover |
+| Host recovery | Actual Docker restart and Ubuntu reboot, disk unlock, mount/network timing and shared-workload recovery |
+| Network and TLS | Independent approved/denied client paths, normal DNS, trusted HTTPS and observed renewal or explicit acceptance-policy decision |
+| Recovery | Encrypted off-host receipt, retrieval/decrypt, restored nonempty books, accountant comparison and measured RPO/RTO |
+| Operator usability | A second administrator completes supported tasks without chat-only instructions; every clarification becomes a documented correction |
 
-1. Review links and source/installed template compatibility against the exact approved release; update inbound links from elsewhere in the repository. Run the repository's development-checkout deployment tests: `docker compose run --rm --no-deps web pytest deploy/ubuntu/tests`. Record actual output; never run development commands against the production volumes.
-2. Independently execute a fresh Ubuntu installation and an existing Docker host scenario using a different hostname and IP. Safely exercise older Docker, wrong project ID, IAM/policy rejection, incorrect Caddy executable, stale import, hostname drift and Nginx 444. Use sandboxed failure scenarios or explicitly document limitations.
-3. Test resume after interruption, Docker restart and Ubuntu reboot. Have an administrator other than the author follow only the guide and record confusing instructions, actual elapsed work and missing diagnostics.
-4. Demonstrate real trust/renewal, approved and denied networks, encrypted off-host recovery and accounting reconciliation on the target installation; preserve pending items. Never claim production acceptance based on syntax tests or a staged certificate.
-5. Generate the consolidated printable edition from the Markdown sources and inspect page breaks and code copyability. This deliverable does not include a PDF; PDF-specific visual inspection remains pending.
+Do not mark the sprint's production acceptance complete until the applicable scenarios are observed. The [sprint plan](documentation-sprint-plan.md) supplies the broader acceptance matrix. Historical rubric ratings in [the prior assessment](../deployment-manual-review.md) are superseded as current evidence.
 
-## Publication checklist
+## Keeping the runbook usable
 
-Markdown is the copyable source. If exporting PDF using an approved renderer, select monospaced code fonts, preserve whitespace, use legal shell continuations rather than inserting new line breaks, prevent orphan headings and split configuration blocks where possible, and add revision/date and page numbers. Review each long command and verify links/heading references. Avoid HTML anchors in the Markdown distributed for preview. Document any renderer limitation rather than implying visual QA was performed.
+- Keep required application commands in one document. References may explain fields; they must not hide required steps.
+- Define inputs, files and helpers before first use, including reconnection and interrupted-run behavior.
+- Keep new/reused infrastructure explicit. Never turn a routine application verification into an unannounced Caddy reload or certificate issuance.
+- Preserve both direct Django and Nginx development workflows; test proxy/static/login behavior when settings or templates change.
+- Revalidate external provider procedures against current primary documentation when changing those instructions. Existing provider UI/pricing material retains its original review dates; this consolidation did not reverify those external facts.
+- Preserve historical inbound links or update every known reference when moving headings. Run the documentation checker in the development container.

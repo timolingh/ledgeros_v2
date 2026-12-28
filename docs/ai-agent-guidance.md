@@ -247,3 +247,26 @@ Every implementation handoff must include:
 - Deferred items.
 - Known risks.
 - Manual acceptance steps.
+
+## 16. Clear status and crisp language
+
+- Answer the user's question directly before explaining.
+- Distinguish current facts, planned actions, completed edits, and verified results. Never leave the user to infer which one you mean.
+- Use explicit status: "The guide currently puts Nginx first," "I will move Django first," or "The guide now puts Django first."
+- Do not use "should" to report status. "The guide should present Django as the default" does not say whether it does. Reserve "should" for a clearly identified recommendation or expectation.
+- Inspect the relevant file before describing its current contents. If you have not checked, say so.
+- An edit is not verification. State what changed and what was actually checked; identify any remaining work plainly.
+- Close every announced action with evidence or an explicit incomplete status. For a documentation edit, link the changed file and quote the relevant new text or show a concise diff. For execution or verification, report the observed result. A promise or file link alone is not evidence of completion.
+- Use short, concrete sentences. Remove vague qualifiers, unnecessary preambles, and repeated assurances.
+
+## 17. Procedures must pass an operator walkthrough
+
+- Review procedures from the operator's actual starting state, not from an assumed completed setup. Distinguish fresh installation, application reinstall with retained infrastructure, upgrade, and local development.
+- Before calling a procedure complete, walk its commands in order. Every required file, helper, variable, credential and service must already exist or be created by an explicit earlier step. Identify where commands run and whether a new shell loses required state.
+- Put required actions in executable command blocks. Do not hide a prerequisite in prose such as "After building..." when the build command has not been provided. Define substitutions before their first use or read validated installed values automatically.
+- State expected results, when to stop, and the exact next section. Cross-document handoffs must name the entry section, stopping point and return section; do not send operators to an entire module without boundaries.
+- When evidence must be retained, provide commands to save it and identify its destination and purpose. Do not add recordkeeping that has no operational or acceptance use.
+- A missing step reported by the user is a documentation defect. Correct the canonical procedure and review its prerequisites and downstream steps; a chat-only workaround does not resolve the defect.
+- Validate documented sequences in disposable environments before claiming they work. Do not use the user's production server to discover missing steps. Syntax and link checks do not prove that a deployment or upgrade succeeds.
+- Report validation evidence by path: starting state, source revision, commands actually executed, observed results, and checks still pending. Keep secrets out of evidence. If a required environment is unavailable, mark that path unverified rather than complete.
+- For a broad documentation repair, audit all supported paths before handoff. Show the changed sections and the validation record. A local paragraph edit or a promise to review the rest is not evidence that the broader repair is complete.

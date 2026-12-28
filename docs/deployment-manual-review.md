@@ -1,5 +1,7 @@
 # LedgerOS Deployment Manual Rubric and Assessment
 
+**Historical assessment, superseded for the current runbook.** The ratings and statements below describe earlier revisions. Operator experience exposed missing helper/hostname prerequisites and mixed installed/source tooling during upgrades. They do not certify the consolidated runbook or its new upgrade tool. Current executed checks and remaining Ubuntu/operator acceptance work are recorded in [maintainer notes](deployment/maintainer-notes.md); retain the historical record without treating its scores as current evidence.
+
 ## Shared Caddy verification
 
 The [current deployment manual](deployment-manual.md) covers a fresh Ubuntu installation behind a separately managed Caddy service. Django system and migration checks passed against disposable PostgreSQL, and the Docker suite passed all 199 tests. Caddy with the Google Cloud DNS module parsed the production site's private listener, hostname and DNS-01 policy. In a local smoke test with a trusted test certificate, Caddy returned HTTP 200 for health, Admin login and Admin CSS through the packaged gateway, including requests that supplied an incorrect forwarded scheme.
