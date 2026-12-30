@@ -1,6 +1,6 @@
 # Ubuntu Docker deployment behind shared Caddy
 
-Operator entry points: [production runbook](../../docs/deployment-manual.md), [infrastructure](../../docs/deployment/dns-and-certificates.md), and [local development with Nginx](../../docs/development.md). The examples below describe package behavior; use the full runbook for execution order.
+Operator entry points: [production runbook](../../docs/admin/deployment-manual.md), [infrastructure](../../docs/admin/dns-and-certificates.md), and [local development with Nginx](../../archived_docs/2026-12-30/docs/development.md). The examples below describe package behavior; use the full runbook for execution order.
 
 Replace `books.example.net` with your approved DNS name. For a fresh installation, check out the repository at `/srv/ledgeros/release` and run:
 
@@ -8,9 +8,9 @@ Replace `books.example.net` with your approved DNS name. For a fresh installatio
 sudo python3 /srv/ledgeros/release/deploy/ubuntu/setup.py --hostname books.example.net
 ```
 
-Setup records one validated name in `ops/hostname` and renders Django, the Compose health check, Nginx and the production and staging Caddy files. The fresh-install default is `ledgeros.forteresources.com`. Reruns reuse the recorded name. Follow [Upgrade](../../docs/deployment-manual.md#upgrade-an-existing-installation) for existing/legacy installations, or [Change the hostname](../../docs/deployment-manual.md#change-the-application-hostname) for an intentional rename. Only the Caddy administrator installs the production fragment into the shared proxy.
+Setup records one validated name in `ops/hostname` and renders Django, the Compose health check, Nginx and the production and staging Caddy files. The fresh-install default is `ledgeros.forteresources.com`. Reruns reuse the recorded name. Follow [Upgrade](../../docs/admin/deployment-manual.md#upgrade-an-existing-installation) for existing/legacy installations, or [Change the hostname](../../docs/admin/deployment-manual.md#change-the-application-hostname) for an intentional rename. Only the Caddy administrator installs the production fragment into the shared proxy.
 
-Setup generates independent secrets, installs configuration and scripts in `/srv/ledgeros/ops`, and creates the backup directory. It preserves installed files on repeat runs. Follow the [deployment manual](../../docs/deployment-manual.md) to build and initialize the stack with Docker Engine 28 or newer, configure private access and verify backups and recovery.
+Setup generates independent secrets, installs configuration and scripts in `/srv/ledgeros/ops`, and creates the backup directory. It preserves installed files on repeat runs. Follow the [deployment manual](../../docs/admin/deployment-manual.md) to build and initialize the stack with Docker Engine 28 or newer, configure private access and verify backups and recovery.
 
 The shared Ubuntu Caddy service owns HTTPS on the assigned private address (for example, `192.168.50.20:443`). The Caddy administrator imports the installed `ops/ledgeros.caddy` site, supplies the Google Cloud DNS module, delegated validation target and scoped credentials, and verifies automatic DNS-01 issuance and renewal. Approved LAN and VPN clients use `https://YOUR_HOSTNAME/admin/`. Docker publishes the LedgerOS gateway only at `127.0.0.1:18080`. The gateway serves static files and forwards application requests to Gunicorn on a container network. PostgreSQL has no published port.
 
@@ -31,7 +31,7 @@ The shared Ubuntu Caddy service owns HTTPS on the assigned private address (for 
 
 Use `--root /another/path` only with the checkout at `/another/path/release`. Optional `--python-image`, `--postgres-image`, `--nginx-image` and `--gunicorn-version` select first-install defaults. Pin reviewed base-image digests and retain the built application image and package inventory for production.
 
-`--install-systemd` copies missing LedgerOS unit files into `/etc/systemd/system`. Follow the [boot procedure](../../docs/deployment-manual.md#install-boot-services) to enable them. The shared Caddy administrator maintains the proxy service, its credentials and its certificate storage.
+`--install-systemd` copies missing LedgerOS unit files into `/etc/systemd/system`. Follow the [boot procedure](../../docs/admin/deployment-manual.md#install-boot-services) to enable them. The shared Caddy administrator maintains the proxy service, its credentials and its certificate storage.
 
 Run the package tests from the development checkout:
 

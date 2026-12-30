@@ -7,9 +7,10 @@ from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = [ROOT / name for name in (
-    "README.md", "deploy/ubuntu/README.md", "docs/deployment-manual.md",
-    "docs/development.md", "docs/deployment-manual-review.md", "docs/release-checklist.md",
-)] + sorted((ROOT / "docs/deployment").glob("*.md"))
+    "README.md", "CHANGELOG.md", "deploy/ubuntu/README.md", "archived_docs/INDEX.md",
+)] + sorted((ROOT / "docs").rglob("*.md")) + sorted(
+    (ROOT / "archived_docs/2026-12-30").rglob("*.md")
+)
 
 
 def anchors(text):

@@ -4,6 +4,8 @@ Historical material retained for reference; it does not specify current product 
 
 ## Earlier specifications and implementation records
 
+The [30 December 2026 reorganization archive](2026-12-30/README.md) contains reviews, planning, development/release references, and superseded deployment chapter pages, with a move manifest. Active documentation is organized into the [Administrator document set](../docs/admin/README.md), [General-user document set](../docs/user/README.md), and [PRD](../docs/PRD.md).
+
 - [README_EPIC_01_IMPLEMENTATION.md](README_EPIC_01_IMPLEMENTATION.md)
 - [README_EPIC_02_IMPLEMENTATION.md](README_EPIC_02_IMPLEMENTATION.md)
 - [README_EPIC_03_IMPLEMENTATION.md](README_EPIC_03_IMPLEMENTATION.md)

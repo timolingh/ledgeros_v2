@@ -10,11 +10,11 @@ Choose the task before executing commands:
 - [Upgrade, including the older Caddy package](#upgrade-an-existing-installation): preserve books and check compatibility before downtime.
 - [Reinstall and discard books](#reinstall-the-application-and-discard-its-books): reset the application while retaining working DNS and certificates.
 - [Change the hostname](#change-the-application-hostname), [roll back](#roll-back-an-application-release), or [recover a service](#recover-the-actual-service).
-- [Development through Nginx or Django](development.md): separate local testing workflow.
+- [Development through Nginx or Django](../../archived_docs/2026-12-30/docs/development.md): separate local testing workflow.
 
-This document contains the complete production application procedures. DNS/Caddy provisioning and changes use the separate [infrastructure module](deployment/dns-and-certificates.md). Source selection, installed scripts and running images are separate states. The upgrade candidate tool is new in this revision and is **not in `v0.2.0-alpha`**; select a target release that includes it before following the new upgrade path.
+This document contains the complete production application procedures. DNS/Caddy provisioning and changes use the separate [infrastructure module](dns-and-certificates.md). Source selection, installed scripts and running images are separate states. The upgrade candidate tool is new in this revision and is **not in `v0.2.0-alpha`**; select a target release that includes it before following the new upgrade path.
 
-**Validation status** — Independent installation and production acceptance remain pending. Use an approved release tag or commit and record its full commit ID. See the [remaining validation steps](deployment/maintainer-notes.md#validation-and-limitations).
+**Validation status** — Independent installation and production acceptance remain pending. Use an approved release tag or commit and record its full commit ID. See the [remaining validation steps](maintainer-notes.md#validation-and-limitations).
 
 ## Start here
 
@@ -109,7 +109,7 @@ flowchart LR
 
 Internal DNS maps the application name to the private address. Public DNS only validates control of the name. The public website, email, existing parent nameservers and other applications stay intact. Caddy is operated separately from LedgerOS; coordinate any shared-proxy change with its owner.
 
-Reference: [packaged Ubuntu deployment](../deploy/ubuntu/README.md), [user manual](user-manual.md), [application specification](PRD.md). The repository's default Dockerfile and `docker-compose.yml` are for development, not this server.
+Reference: [packaged Ubuntu deployment](../../deploy/ubuntu/README.md), [user manual](../user/user-manual.md), [application specification](../PRD.md). The repository's default Dockerfile and `docker-compose.yml` are for development, not this server.
 
 ### 1.3 Record progress
 
@@ -388,9 +388,9 @@ A safer design uses a restricted application account and a separate migration ac
 
 **Password changes:** Changing `runtime.env` alone does not change an existing PostgreSQL account password. Coordinate changes to both. Application date handling continues to use UTC.
 
-**Connections to other applications (optional):** An integration lets other software send requests to LedgerOS through its application programming interface (API). For example, a separately implemented and authorized property management application could submit accounting transactions. A fresh installation has no authorized integration clients; generating an integration secret alone does not authorize one. Browser-based use does not require integration setup, which can be deferred. LedgerOS is not yet a complete standalone bookkeeping interface; see the [product overview](PRD.md).
+**Connections to other applications (optional):** An integration lets other software send requests to LedgerOS through its application programming interface (API). For example, a separately implemented and authorized property management application could submit accounting transactions. A fresh installation has no authorized integration clients; generating an integration secret alone does not authorize one. Browser-based use does not require integration setup, which can be deferred. LedgerOS is not yet a complete standalone bookkeeping interface; see the [product overview](../PRD.md).
 
-If needed, follow the [integration specification](PRD.md#integration). Give each external application its own client identity and secret, and grant only the operations (scopes) and event types it needs. Store secrets in `runtime.env` and client definitions in `/srv/ledgeros/ops/api_clients.yml`; omit `api_key_env` as specified there. With owner approval edit the exact files using `nano /srv/ledgeros/ops/runtime.env` and `nano /srv/ledgeros/ops/api_clients.yml`; preserve secret permissions and follow the integration specification for actual client fields. This is optional, not a prerequisite for browser access. Recreate `web` after changing its environment, then recreate `gateway` so Nginx resolves the current web container. Have the application owner review permissions and retry behavior before enabling submissions. Other API authentication mechanisms, including Django user authentication, are separate from the integration-client registry; review their limitations in the specification.
+If needed, follow the [integration specification](../PRD.md#integration). Give each external application its own client identity and secret, and grant only the operations (scopes) and event types it needs. Store secrets in `runtime.env` and client definitions in `/srv/ledgeros/ops/api_clients.yml`; omit `api_key_env` as specified there. With owner approval edit the exact files using `nano /srv/ledgeros/ops/runtime.env` and `nano /srv/ledgeros/ops/api_clients.yml`; preserve secret permissions and follow the integration specification for actual client fields. This is optional, not a prerequisite for browser access. Recreate `web` after changing its environment, then recreate `gateway` so Nginx resolves the current web container. Have the application owner review permissions and retry behavior before enabling submissions. Other API authentication mechanisms, including Django user authentication, are separate from the integration-client registry; review their limitations in the specification.
 
 **Checkpoint 3:** approved commit, generated hostname, preflight and owner-reviewed settings recorded. No accounting data or services yet. Next: Step 4.
 
@@ -464,8 +464,8 @@ This step prepares DNS and Caddy. The application does not need to be running ye
 
 | Your situation | Do this now | Where to resume |
 |---|---|---|
-| DNS, Caddy or certificates have not been configured for this site | In the infrastructure module, create the [shell helper](deployment/dns-and-certificates.md#infrastructure-shell-inputs), then complete **Phase 5 and Phase 6 through section 6.6**. Stop there; do not run Phases 9 or 10 yet. | Return to **Step 6 below**. |
-| This same hostname and server already have working DNS, Caddy and a trusted certificate, including when reinstalling only LedgerOS | Complete the module's [existing-site checks](deployment/dns-and-certificates.md#reuse-an-existing-site). Keep the existing DNS records, credentials, Caddy configuration and certificate storage. | Return to **Step 6 below**, using its existing-site commands. |
+| DNS, Caddy or certificates have not been configured for this site | In the infrastructure module, create the [shell helper](dns-and-certificates.md#infrastructure-shell-inputs), then complete **Phase 5 and Phase 6 through section 6.6**. Stop there; do not run Phases 9 or 10 yet. | Return to **Step 6 below**. |
+| This same hostname and server already have working DNS, Caddy and a trusted certificate, including when reinstalling only LedgerOS | Complete the module's [existing-site checks](dns-and-certificates.md#reuse-an-existing-site). Keep the existing DNS records, credentials, Caddy configuration and certificate storage. | Return to **Step 6 below**, using its existing-site commands. |
 | The existing setup is incomplete, has failed checks, or needs a hostname, proxy or credential change | Resolve the specific issue using the relevant infrastructure-module section. Do not rerun all provisioning commands over an existing setup. | Continue to **Step 6** only after the preparation or reuse checks pass. |
 
 Record the actual hostname (`APP_HOST`), server IP (`SERVER_IP`), backend (`127.0.0.1:18080`), imported Caddy site path, local Caddy admin endpoint, and check results in the [installation worksheet](#11-complete-the-worksheet). “Imported site” means the site file loaded by the main Caddyfile; “admin endpoint” means Caddy's local configuration API, normally `http://localhost:2019`.
@@ -576,7 +576,7 @@ Expect `enabled`, `active (exited)`, healthy `db`/`web`, running gateway. The un
 
 ## 9. Complete infrastructure issuance evidence
 
-For new or changed DNS credentials/certificate configuration, return to the infrastructure module for [isolated staging issuance](deployment/dns-and-certificates.md#phase-9-test-dns-authorization-in-isolated-caddy-staging). For existing unchanged infrastructure, verify and reuse its recorded evidence rather than requesting certificates again.
+For new or changed DNS credentials/certificate configuration, return to the infrastructure module for [isolated staging issuance](dns-and-certificates.md#phase-9-test-dns-authorization-in-isolated-caddy-staging). For existing unchanged infrastructure, verify and reuse its recorded evidence rather than requesting certificates again.
 
 Record the renewal owner, monitoring and actual evidence. The current acceptance baseline requires observed automatic renewal, which may take weeks; initial issuance is not renewal. A responsible owner's documented alternative policy is an explicit decision, not an automatic consequence of finishing installation.
 
@@ -586,7 +586,7 @@ Record the renewal owner, monitoring and actual evidence. The current acceptance
 
 **Where:** Ubuntu root. **Before:** local backend healthy; infrastructure prerequisites recorded.
 
-For a new or changed site, the infrastructure owner completes [production activation](deployment/dns-and-certificates.md#phase-10-activate-production-https-in-shared-caddy), including full configuration validation and the appropriate start/reload/restart. Return here after that handoff. For existing unchanged infrastructure, proceed directly to these verification commands; no Caddy activation is needed.
+For a new or changed site, the infrastructure owner completes [production activation](dns-and-certificates.md#phase-10-activate-production-https-in-shared-caddy), including full configuration validation and the appropriate start/reload/restart. Return here after that handoff. For existing unchanged infrastructure, proceed directly to these verification commands; no Caddy activation is needed.
 
 ```bash
 . /root/ledgeros-site.sh
@@ -713,7 +713,7 @@ curl --fail --show-error --resolve "$APP_HOST:443:$SERVER_IP" \
   "https://$APP_HOST/api/v1/health/"
 ```
 
-Require correct stable address, healthy containers, active services, loopback mapping, trusted health. Recheck Caddy PID/executable ([10.2](deployment/dns-and-certificates.md#102-enable-and-apply-the-correct-service-action)), normal client and denied path tests, unrelated workloads, and persistence of staged records with the accounting owner in an isolated acceptance environment. Do not put trial entries in production. If using route A for renewal, verify `systemctl is-active ledgeros-acme-staging.service`; it is transient and will normally be absent/inactive after reboot. Restart using the exact [Phase 9.2 start command](deployment/dns-and-certificates.md#92-validate-and-start-the-transient-service) with existing XDG directories (after validation and coordination), then inspect same certificate/expiry and loopback listener. Route B does not restart staging.
+Require correct stable address, healthy containers, active services, loopback mapping, trusted health. Recheck Caddy PID/executable ([10.2](dns-and-certificates.md#102-enable-and-apply-the-correct-service-action)), normal client and denied path tests, unrelated workloads, and persistence of staged records with the accounting owner in an isolated acceptance environment. Do not put trial entries in production. If using route A for renewal, verify `systemctl is-active ledgeros-acme-staging.service`; it is transient and will normally be absent/inactive after reboot. Restart using the exact [Phase 9.2 start command](dns-and-certificates.md#92-validate-and-start-the-transient-service) with existing XDG directories (after validation and coordination), then inspect same certificate/expiry and loopback listener. Route B does not restart staging.
 
 If service fails, keep restrictions and users paused; inspect journals `journalctl -b -u ledgeros.service -u caddy.service -u docker.service --no-pager`, mount/network timing and disk unlock; fix and repeat. Do not expose port 18080 or change firewall to bypass failed recovery. Record elapsed downtime and compare with RTO. If backup timer was previously enabled, resume and confirm next run after validation per maintenance procedure. Otherwise leave scheduling to Phase 13. Keep users/integrations closed until Phase 14.
 
@@ -1412,7 +1412,7 @@ install -m 0700 "$TEMPLATES/preflight.py" /srv/ledgeros/ops/preflight.py
 
 For an existing boot unit, inspect `systemctl cat ledgeros.service` and find the installed ops copy with `find /srv/ledgeros/ops -name ledgeros.service -print`. Review both against the approved template. In the `[Service]` section of each real installed unit, merge `ExecStartPre=/usr/bin/python3 /srv/ledgeros/ops/preflight.py --config-only` if not already present; preserve local settings. Edit each actual path with Nano, verify `systemd-analyze verify /etc/systemd/system/ledgeros.service` and `systemctl daemon-reload`. Docker restart policies and Caddy may start independently; maintain the coordinated maintenance window.
 
-Verify the proposed DNS name **before** changing the installation. For adoption enter the working, manually corrected name. For a rename keep the old records available for rollback. Use the [internal DNS](#phase-4-configure-internal-dns-and-network-access) and [public delegation](deployment/dns-and-certificates.md#phase-5-establish-public-certificate-validation-and-authorize-caddy) procedures to prepare the approved records. The normal helper reads the old name or fails on a legacy installation. Use the following independent variables for these checks, substituting your actual worksheet values.
+Verify the proposed DNS name **before** changing the installation. For adoption enter the working, manually corrected name. For a rename keep the old records available for rollback. Use the [internal DNS](#phase-4-configure-internal-dns-and-network-access) and [public delegation](dns-and-certificates.md#phase-5-establish-public-certificate-validation-and-authorize-caddy) procedures to prepare the approved records. The normal helper reads the old name or fails on a legacy installation. Use the following independent variables for these checks, substituting your actual worksheet values.
 
 ```bash
 PROPOSED_HOST=ledgeros.example.net
@@ -1443,7 +1443,7 @@ Require the selected name, silent `cmp` and `Preflight passed`. The installer re
 
 ### Activate and verify the reviewed change
 
-Create or update the [infrastructure helper](deployment/dns-and-certificates.md#infrastructure-shell-inputs) with the approved DNS parameters and the current two-mode `check_ledgeros_site` function, then reload it. Confirm the newly derived challenge owner and target before proceeding.
+Create or update the [infrastructure helper](dns-and-certificates.md#infrastructure-shell-inputs) with the approved DNS parameters and the current two-mode `check_ledgeros_site` function, then reload it. Confirm the newly derived challenge owner and target before proceeding.
 
 ```bash
 . /root/ledgeros-infrastructure.sh
@@ -1452,7 +1452,7 @@ test "$ACME_DNS_TARGET" = "${PROPOSED_TARGET:?}"
 dig @8.8.8.8 +short CNAME "$CHALLENGE_NAME"
 ```
 
-Require both tests to exit zero and the same CNAME as above. Follow [Caddy preparation](deployment/dns-and-certificates.md#phase-6-prepare-the-shared-host-caddy-service) to review the project, target and `ACME_EMAIL` and validate the separate candidate tree. Preserve the live site until Step 10. Recreate web before gateway:
+Require both tests to exit zero and the same CNAME as above. Follow [Caddy preparation](dns-and-certificates.md#phase-6-prepare-the-shared-host-caddy-service) to review the project, target and `ACME_EMAIL` and validate the separate candidate tree. Preserve the live site until Step 10. Recreate web before gateway:
 
 ```bash
 dc up -d --no-deps --no-build --pull never --force-recreate --wait web
@@ -1462,7 +1462,7 @@ python3 /srv/ledgeros/ops/preflight.py --running \
   --imported-site /etc/ledgeros-candidate/sites/ledgeros.caddy
 ```
 
-Require healthy web, successful Nginx test and `Preflight passed`. If changing the name or credential, coordinate the isolated [staging issuance test](deployment/dns-and-certificates.md#phase-9-test-dns-authorization-in-isolated-caddy-staging) with fresh isolated test storage, preserving old evidence and avoiding concurrent challenge writers. Follow [production activation](#10-activate-trusted-https) for the reviewed reload/restart. Verify trusted HTTPS, browser login, assets, actual DNS, approved/denied access and accounting checkpoint. Update integration URLs, bookmarks and monitoring; retire old DNS only with owner approval after cutover. Resume writes and backups only when the operator/accounting owner approves.
+Require healthy web, successful Nginx test and `Preflight passed`. If changing the name or credential, coordinate the isolated [staging issuance test](dns-and-certificates.md#phase-9-test-dns-authorization-in-isolated-caddy-staging) with fresh isolated test storage, preserving old evidence and avoiding concurrent challenge writers. Follow [production activation](#10-activate-trusted-https) for the reviewed reload/restart. Verify trusted HTTPS, browser login, assets, actual DNS, approved/denied access and accounting checkpoint. Update integration URLs, bookmarks and monitoring; retire old DNS only with owner approval after cutover. Resume writes and backups only when the operator/accounting owner approves.
 
 ### Roll back a hostname change
 
@@ -1492,7 +1492,7 @@ Expect healthy `db` and `web`, a running `gateway`, and PostgreSQL accepting con
 | Disk space: server, Docker storage and backup staging | Daily, using an agreed alert threshold | Increase capacity or remove approved disposable files; preserve accounting volumes |
 | Restore rehearsal | Before first use, after recovery changes, then at least quarterly | Repair failed procedures and repeat before relying on the backup |
 
-Complete the [chosen automatic-renewal test](deployment/dns-and-certificates.md#phase-9-test-dns-authorization-in-isolated-caddy-staging) and record actual renewal evidence under Phase 14. For production, from an approved client use the [Step 11 trusted health check](#11-test-approved-clients) and inspect the served certificate with the [Phase 10.3 OpenSSL command](deployment/dns-and-certificates.md#103-verify-production-issuance-and-trusted-https) using the actual hostname/address. Record serial/expiry, inspect Caddy logs for renewal attempts, confirm TXT cleanup and alert before expiry (at least 14 days, earlier if needed). Monitor from another device; on expiry risk investigate promptly with DNS/Caddy owners rather than deleting production storage or bypassing trust. Monitor the certificate served to clients. Keep Caddy's configuration, DNS credential and persistent certificate data in its protected recovery set. Record zone ownership, project ID, target, CNAME and secure credential recovery location. Recheck production renewal and alerts after credential rotation. Use monitoring on another host so that a powered-off server is detected. Record the monitoring jobs, time zone, recipients and escalation contacts. Detect missing runs as well as explicit failures. Approve the schedules against the acceptable data loss and downtime in the worksheet.
+Complete the [chosen automatic-renewal test](dns-and-certificates.md#phase-9-test-dns-authorization-in-isolated-caddy-staging) and record actual renewal evidence under Phase 14. For production, from an approved client use the [Step 11 trusted health check](#11-test-approved-clients) and inspect the served certificate with the [Phase 10.3 OpenSSL command](dns-and-certificates.md#103-verify-production-issuance-and-trusted-https) using the actual hostname/address. Record serial/expiry, inspect Caddy logs for renewal attempts, confirm TXT cleanup and alert before expiry (at least 14 days, earlier if needed). Monitor from another device; on expiry risk investigate promptly with DNS/Caddy owners rather than deleting production storage or bypassing trust. Monitor the certificate served to clients. Keep Caddy's configuration, DNS credential and persistent certificate data in its protected recovery set. Record zone ownership, project ID, target, CNAME and secure credential recovery location. Recheck production renewal and alerts after credential rotation. Use monitoring on another host so that a powered-off server is detected. Record the monitoring jobs, time zone, recipients and escalation contacts. Detect missing runs as well as explicit failures. Approve the schedules against the acceptable data loss and downtime in the worksheet.
 
 Plan Ubuntu, kernel, Docker and container upgrades in maintenance windows. Do not automatically pull or deploy application image tags. After maintenance, check HTTPS, denied-network behavior and backup scheduling.
 
@@ -1543,9 +1543,9 @@ Start with inspection. Preserve the books and logs; do not reset or reinitialize
 | Certificate warning | On Ubuntu: `journalctl -u caddy.service -n 100 --no-pager` | Check the served certificate name, expiry and chain. Review the public CNAME and target delegation, Cloud DNS project access, TXT propagation and ACME issuance with the Caddy administrator. Do not bypass the warning for acceptance. |
 | Connection refused or timed out | `systemctl status docker ledgeros caddy --no-pager` and `dc ps` | Check server reachability, address binding, port conflicts and firewall/network rules. Compare approved and denied clients. |
 | Local curl (52) empty reply | `python3 /srv/ledgeros/ops/preflight.py --running`; `dc exec -T gateway nginx -T` | Compare request host and Nginx exact-host restriction (intentional 444); use the generated configuration and explicit hostname adoption/change if needed; recreate web then gateway. |
-| Caddy runs default executable | `readlink -f /usr/bin/caddy`; [10.2 actual PID](deployment/dns-and-certificates.md#102-enable-and-apply-the-correct-service-action) | Select approved custom alternative and restart during maintenance; verify running binary. |
-| Cloud DNS 403 / CONSUMER_INVALID | Compare project ID and safe key metadata ([6.3–6.4](deployment/dns-and-certificates.md#63-securely-install-the-dns-credential)) | Check selected project, billing, API, IAM and exact credential identity; do not grant wider permissions for wrong ID. |
-| ACME NXDOMAIN | Compare current log identifier to `APP_HOST`, verify CNAME/NS/SOA ([5.6–5.7](deployment/dns-and-certificates.md#56-add-child-ns-records-at-the-actual-public-parent)) | Wrong suffix means config drift; missing TXT outside a challenge can be normal. Never create a manual production challenge. |
+| Caddy runs default executable | `readlink -f /usr/bin/caddy`; [10.2 actual PID](dns-and-certificates.md#102-enable-and-apply-the-correct-service-action) | Select approved custom alternative and restart during maintenance; verify running binary. |
+| Cloud DNS 403 / CONSUMER_INVALID | Compare project ID and safe key metadata ([6.3–6.4](dns-and-certificates.md#63-securely-install-the-dns-credential)) | Check selected project, billing, API, IAM and exact credential identity; do not grant wider permissions for wrong ID. |
+| ACME NXDOMAIN | Compare current log identifier to `APP_HOST`, verify CNAME/NS/SOA ([5.6–5.7](dns-and-certificates.md#56-add-child-ns-records-at-the-actual-public-parent)) | Wrong suffix means config drift; missing TXT outside a challenge can be normal. Never create a manual production challenge. |
 | Preflight reports stale imported site | `python3 /srv/ledgeros/ops/preflight.py --config-only --imported-site /etc/caddy/sites/ledgeros.caddy` | Compare the generated and imported copy, merge approved customizations into the source, reinstall into the candidate directory through Step 9 or the live directory after promotion, and validate before reload; do not widen host checks. |
 | HTTPS returns 502 | `dc logs --tail 100 gateway web db` | Check web/database health. Check the loopback gateway and shared Caddy logs. If web was replaced, recreate the gateway to refresh its upstream address. |
 | Repeated HTTPS redirects | Inspect `/srv/ledgeros/ops/nginx.conf` and repeat the settings verification | Confirm Caddy sets `X-Forwarded-Proto` from the HTTPS connection and only the loopback gateway accepts that header. |
@@ -1582,7 +1582,7 @@ dc port gateway 8080
 systemctl status ledgeros.service caddy.service --no-pager
 ```
 
-The running check requires the application to be running. If it fails, start with the named setting or component. See [preflight scope](#what-preflight-verifies). For a new site before promotion, use the candidate fragment; an existing unchanged site uses the live fragment. The `check_ledgeros_site` function belongs to `/root/ledgeros-infrastructure.sh`, created in the infrastructure module, not the application helper. For Caddy failure isolate the current invocation; see [certificate diagnostics](deployment/dns-and-certificates.md#92-validate-and-start-the-transient-service). Never post complete environment variables, credentials, secret-bearing JSON or accounting snapshots in public issues.
+The running check requires the application to be running. If it fails, start with the named setting or component. See [preflight scope](#what-preflight-verifies). For a new site before promotion, use the candidate fragment; an existing unchanged site uses the live fragment. The `check_ledgeros_site` function belongs to `/root/ledgeros-infrastructure.sh`, created in the infrastructure module, not the application helper. For Caddy failure isolate the current invocation; see [certificate diagnostics](dns-and-certificates.md#92-validate-and-start-the-transient-service). Never post complete environment variables, credentials, secret-bearing JSON or accounting snapshots in public issues.
 
 ## Installed configuration reference
 
@@ -1608,7 +1608,7 @@ The running check requires the application to be running. If it fails, start wit
 | `/var/lib/ledgeros-acme-staging` | Separate test config, ACME account/cert/key material; temporary service, persistent test storage |
 | `127.0.0.1:18080` | Fixed backend host port; gateway maps container 8080 to loopback |
 
-The supplied installer supports `--hostname`, `--change-hostname`, `--root`, `--install-systemd`, and first-install image/Gunicorn options. It does not offer an IP, Cloud DNS project or target option. Do not invent one. A custom root requires adapting all paths and matching checkout location. Use the standard root in this guide. For exact implementation see [setup.py](../deploy/ubuntu/setup.py), [deployment README](../deploy/ubuntu/README.md) and [runtime reference](../deploy/ubuntu/runtime.env.example).
+The supplied installer supports `--hostname`, `--change-hostname`, `--root`, `--install-systemd`, and first-install image/Gunicorn options. It does not offer an IP, Cloud DNS project or target option. Do not invent one. A custom root requires adapting all paths and matching checkout location. Use the standard root in this guide. For exact implementation see [setup.py](../../deploy/ubuntu/setup.py), [deployment README](../../deploy/ubuntu/README.md) and [runtime reference](../../deploy/ubuntu/runtime.env.example).
 
 
 ## Runtime configuration
