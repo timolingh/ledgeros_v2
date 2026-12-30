@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from django import forms
 from django.contrib import admin
 from django.core.exceptions import ValidationError
 from django.db import transaction
@@ -40,8 +41,21 @@ class AccountAdmin(admin.ModelAdmin):
         )
 
 
+class BankAccountAdminForm(forms.ModelForm):
+    class Meta:
+        model = BankAccount
+        exclude = ["entity"]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Model validation runs before the admin's save_model hook.
+        if not self.instance.entity_id:
+            self.instance.entity = get_default_entity()
+
+
 @admin.register(BankAccount)
 class BankAccountAdmin(admin.ModelAdmin):
+    form = BankAccountAdminForm
     exclude = ["entity"]
     list_display = ["name", "bank_name", "account_number", "ledger_account", "status", "current_balance"]
     list_filter = ["status", "bank_name"]
@@ -52,9 +66,11 @@ class BankAccountAdmin(admin.ModelAdmin):
         return obj.current_balance()
 
     def save_model(self, request, obj, form, change):
-        save_bank_account(
-            bank_account=obj if change else None,
-            entity=obj.entity if obj.entity_id else get_default_entity(),
+        # The form has already modified obj; use persisted values for the audit's before snapshot.
+        existing = BankAccount.objects.get(pk=obj.pk) if change else None
+        saved = save_bank_account(
+            bank_account=existing,
+            entity=obj.entity,
             name=obj.name,
             account_number=obj.account_number,
             bank_name=obj.bank_name,
@@ -63,6 +79,10 @@ class BankAccountAdmin(admin.ModelAdmin):
             user=request.user,
             source="admin",
         )
+        # Admin continues using obj for related saves, logging, and the response URL.
+        obj.pk = saved.pk
+        obj.refresh_from_db(using=saved._state.db)
+        obj._state.adding = False
 
 
 @admin.register(BankTransaction)
