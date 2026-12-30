@@ -1,0 +1,82 @@
+[
+  {
+    "original": "docs/deployment-manual.md",
+    "destination": "docs/admin/deployment-manual.md",
+    "original_sha256": "6816daa8a1c94ec0e1f1f756de8c2c931b60675d4c5c2b6857e6b5f683210772"
+  },
+  {
+    "original": "docs/deployment/dns-and-certificates.md",
+    "destination": "docs/admin/dns-and-certificates.md",
+    "original_sha256": "e8eb8928154de0edf2f20f5de7d6901fa94f43a7ea195bff4cb04347cb190cfc"
+  },
+  {
+    "original": "docs/deployment/maintainer-notes.md",
+    "destination": "docs/admin/maintainer-notes.md",
+    "original_sha256": "8a4dfd1c44b9b5069e9c04e1e3cb1e637687014659e5cf00c3bf9a83f63730a3"
+  },
+  {
+    "original": "docs/user-manual.md",
+    "destination": "docs/user/user-manual.md",
+    "original_sha256": "e9401fd9b38eee71e3e4538ae33f390157a2f5ae307ccf73d0560037409e3049"
+  },
+  {
+    "original": "docs/deployment-manual-review.md",
+    "destination": "archived_docs/2026-12-30/docs/deployment-manual-review.md",
+    "original_sha256": "3fe676e5b0110f55c7c47f019e3f45602a0b594a58b154e0ecf5706677e6fd09"
+  },
+  {
+    "original": "docs/release-checklist.md",
+    "destination": "archived_docs/2026-12-30/docs/release-checklist.md",
+    "original_sha256": "2aaef25ca9c1b7fb62b7d48b3375c4575e7616fb94ef18c63aa52fdee01ad965"
+  },
+  {
+    "original": "docs/user-manual-review.md",
+    "destination": "archived_docs/2026-12-30/docs/user-manual-review.md",
+    "original_sha256": "ca02dc4ea84d9d21c753986a43ca44e36b2b960ca6d31537aa6db16795588fcb"
+  },
+  {
+    "original": "docs/development.md",
+    "destination": "archived_docs/2026-12-30/docs/development.md",
+    "original_sha256": "a03a8ac813157cc78909b354e9c7f6fc0ed49a4dd6d09a8785d7ccefded70c38"
+  },
+  {
+    "original": "docs/deployment/configuration-reference.md",
+    "destination": "archived_docs/2026-12-30/docs/deployment/configuration-reference.md",
+    "original_sha256": "561b2e7c668dafca28e35eccadd8f3daf35824c60f76505b188ab0e823885f95"
+  },
+  {
+    "original": "docs/deployment/operations.md",
+    "destination": "archived_docs/2026-12-30/docs/deployment/operations.md",
+    "original_sha256": "c49f14ea0fba4f425dc55bfcd9d38d64deacaf169338bbd53e2bd4c47994ddba"
+  },
+  {
+    "original": "docs/deployment/troubleshooting.md",
+    "destination": "archived_docs/2026-12-30/docs/deployment/troubleshooting.md",
+    "original_sha256": "20d33469f16d60ca8fa4847d2761f45dac779d2ff14215429fb4f7d212364815"
+  },
+  {
+    "original": "docs/deployment/production-acceptance.md",
+    "destination": "archived_docs/2026-12-30/docs/deployment/production-acceptance.md",
+    "original_sha256": "08d9406938111f688066084b4e6012da5cb1c115ddbb9cf89801fa0a658d7f23"
+  },
+  {
+    "original": "docs/deployment/prerequisites.md",
+    "destination": "archived_docs/2026-12-30/docs/deployment/prerequisites.md",
+    "original_sha256": "8400f5524c3e72a580182084716b3a691cddce175763f5804c78501f2c0e339d"
+  },
+  {
+    "original": "docs/deployment/upgrade.md",
+    "destination": "archived_docs/2026-12-30/docs/deployment/upgrade.md",
+    "original_sha256": "8548b140ac1b7249d93960bc3181b4e9dece7475a230cfb7c137b40f47b4f1b9"
+  },
+  {
+    "original": "docs/deployment/documentation-sprint-plan.md",
+    "destination": "archived_docs/2026-12-30/docs/deployment/documentation-sprint-plan.md",
+    "original_sha256": "61db789c92631e2ff7cae4d0921a64932a041e4b96c054200286b657497d15fd"
+  },
+  {
+    "original": "docs/deployment/backup-and-recovery.md",
+    "destination": "archived_docs/2026-12-30/docs/deployment/backup-and-recovery.md",
+    "original_sha256": "8b120911d23867abb756fe65820f0e0c622dd2dc8714860e62231e77e49cb1a5"
+  }
+]

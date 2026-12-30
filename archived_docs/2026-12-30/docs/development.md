@@ -1,6 +1,6 @@
 # Development and local testing
 
-Run these commands from the repository root on your development computer. Use the direct Django workflow below for normal local development. Nginx is optional, for proxy and static-file integration testing; it runs in Docker and does not need to be installed on your computer. Both use disposable local data; neither is a production installation. Application and test commands run inside Docker. For production use the [production runbook](deployment-manual.md).
+Run these commands from the repository root on your development computer. Use the direct Django workflow below for normal local development. Nginx is optional, for proxy and static-file integration testing; it runs in Docker and does not need to be installed on your computer. Both use disposable local data; neither is a production installation. Application and test commands run inside Docker. For production use the [production runbook](../../../docs/admin/deployment-manual.md).
 
 ## Develop directly through Django (default)
 

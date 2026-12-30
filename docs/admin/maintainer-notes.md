@@ -1,6 +1,6 @@
 # Deployment validation and maintenance
 
-The [production runbook](../deployment-manual.md) is the executable application document. [Infrastructure](dns-and-certificates.md) and [development](../development.md) have separate entry points. Former application chapters retain compatibility headings and links only; update the runbook rather than reintroducing competing procedures.
+The [production runbook](deployment-manual.md) is the executable application document. [Infrastructure](dns-and-certificates.md) and [development](../../archived_docs/2026-12-30/docs/development.md) have separate entry points. Former application chapters retain compatibility headings and links only; update the runbook rather than reintroducing competing procedures.
 
 ## Release applicability
 
@@ -51,7 +51,7 @@ These required scenarios remain separate from local test success:
 | Recovery | Encrypted off-host receipt, retrieval/decrypt, restored nonempty books, accountant comparison and measured RPO/RTO |
 | Operator usability | A second administrator completes supported tasks without chat-only instructions; every clarification becomes a documented correction |
 
-Do not mark the sprint's production acceptance complete until the applicable scenarios are observed. The [sprint plan](documentation-sprint-plan.md) supplies the broader acceptance matrix. Historical rubric ratings in [the prior assessment](../deployment-manual-review.md) are superseded as current evidence.
+Do not mark the sprint's production acceptance complete until the applicable scenarios are observed. The [sprint plan](../../archived_docs/2026-12-30/docs/deployment/documentation-sprint-plan.md) supplies the broader acceptance matrix. Historical rubric ratings in [the prior assessment](../../archived_docs/2026-12-30/docs/deployment-manual-review.md) are superseded as current evidence.
 
 ## Keeping the runbook usable
 

@@ -2,7 +2,7 @@
 
 Reviewed 30 November 2026 against repository revision `21f7c2a` and the current working-tree source. This is an author self-assessment against the rubric presented before drafting. It is not an independent acceptance test or certification of LedgerOS accounting correctness.
 
-The deliverable is [LedgerOS User Manual](user-manual.md), written for a bookkeeper with formal accounting training. It uses the repository's Markdown documentation format so it can be maintained alongside the product specification.
+The deliverable is [LedgerOS User Manual](../../../docs/user/user-manual.md), written for a bookkeeper with formal accounting training. It uses the repository's Markdown documentation format so it can be maintained alongside the product specification.
 
 ## Scoring method
 
@@ -45,18 +45,18 @@ These are implementation references for maintaining the manual, separate from it
 
 | Manual area | Primary repository evidence |
 |---|---|
-| Product boundary and known limitations | [Active product specification](PRD.md) |
-| Human navigation, available models and action labels | [Admin implementation](../apps/accounting/admin.py) |
-| Authentication and human report access | [Runtime settings](../config/settings/base.py), [API views](../apps/accounting/api/views.py) |
-| Setup and historical reference data risks | [Shared writes](../apps/accounting/services/writes.py), [chart import](../apps/accounting/services/chart_import.py) |
-| Journal and reversal instructions | [Posting service](../apps/accounting/services/posting.py), [reversal service](../apps/accounting/services/reversal.py), [journal model](../apps/accounting/models/journals.py) |
-| Period lifecycle | [Period service](../apps/accounting/services/periods.py), [transition rules](../apps/accounting/transition_rules.py) |
-| Invoice, bill, settlement and credit behavior | [AR/AP services](../apps/accounting/services/ar_ap.py), [submission services](../apps/accounting/services/api_ingestion.py), [submission validation](../apps/accounting/api/ingestion_serializers.py) |
-| Current bill settlement status | [Bill status selector](../apps/accounting/selectors/bill_status.py) |
-| Banking and reconciliation | [Banking services](../apps/accounting/services/banking.py), [operational balance selector](../apps/accounting/selectors/banking.py) |
-| Report paths and execution | [API routes](../apps/accounting/api/urls.py), [report services](../apps/accounting/services/reporting.py) |
-| Balance signs and as-of schedules | [Balance selectors](../apps/accounting/selectors/balances.py), [as-of selectors](../apps/accounting/selectors/reporting.py) |
-| Saved report and tax configuration | [Report and tax models](../apps/accounting/models/reporting.py) |
+| Product boundary and known limitations | [Active product specification](../../../docs/PRD.md) |
+| Human navigation, available models and action labels | [Admin implementation](../../../apps/accounting/admin.py) |
+| Authentication and human report access | [Runtime settings](../../../config/settings/base.py), [API views](../../../apps/accounting/api/views.py) |
+| Setup and historical reference data risks | [Shared writes](../../../apps/accounting/services/writes.py), [chart import](../../../apps/accounting/services/chart_import.py) |
+| Journal and reversal instructions | [Posting service](../../../apps/accounting/services/posting.py), [reversal service](../../../apps/accounting/services/reversal.py), [journal model](../../../apps/accounting/models/journals.py) |
+| Period lifecycle | [Period service](../../../apps/accounting/services/periods.py), [transition rules](../../../apps/accounting/transition_rules.py) |
+| Invoice, bill, settlement and credit behavior | [AR/AP services](../../../apps/accounting/services/ar_ap.py), [submission services](../../../apps/accounting/services/api_ingestion.py), [submission validation](../../../apps/accounting/api/ingestion_serializers.py) |
+| Current bill settlement status | [Bill status selector](../../../apps/accounting/selectors/bill_status.py) |
+| Banking and reconciliation | [Banking services](../../../apps/accounting/services/banking.py), [operational balance selector](../../../apps/accounting/selectors/banking.py) |
+| Report paths and execution | [API routes](../../../apps/accounting/api/urls.py), [report services](../../../apps/accounting/services/reporting.py) |
+| Balance signs and as-of schedules | [Balance selectors](../../../apps/accounting/selectors/balances.py), [as-of selectors](../../../apps/accounting/selectors/reporting.py) |
+| Saved report and tax configuration | [Report and tax models](../../../apps/accounting/models/reporting.py) |
 
 ## Verification and acceptance
 

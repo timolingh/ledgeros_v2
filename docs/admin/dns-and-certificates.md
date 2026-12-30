@@ -1,10 +1,10 @@
 # DNS, Caddy and certificate lifecycle
 
-[Return to the installation guide](../deployment-manual.md).
+[Return to the installation guide](deployment-manual.md).
 
 ## Infrastructure entry and handoff
 
-This module owns private/public DNS, Caddy and certificate lifecycle. Legacy phase numbers are retained for existing links; they describe infrastructure stages, not a requirement to repeat application setup. Use the [production runbook](../deployment-manual.md) for application installation, upgrade and acceptance.
+This module owns private/public DNS, Caddy and certificate lifecycle. Legacy phase numbers are retained for existing links; they describe infrastructure stages, not a requirement to repeat application setup. Use the [production runbook](deployment-manual.md) for application installation, upgrade and acceptance.
 
 **New infrastructure:** choose hostname/IP and approved network access in the runbook worksheet. Create the infrastructure helper below, complete DNS/IAM (Phase 5), and prepare Caddy (Phase 6). Site validation in 6.5–6.6 needs the application installer to have generated its fragment and preflight. Return to the runbook for local backend startup, then complete staging/activation here (Phases 9–10) and return for client/network acceptance.
 
@@ -34,7 +34,7 @@ Use the actual imported file and local admin endpoint if they differ from these 
 
 Confirm the Caddy owner has recorded the service environment, credential and certificate-storage locations, recovery access, and renewal status. Record locations and evidence, never secret contents. A valid certificate does not prove renewal works: retain that outstanding check for runbook Step 9 if renewal evidence is missing.
 
-If any check fails, resolve that failure before continuing. Do not recreate DNS zones, replace keys, delete certificate storage, or reload unchanged Caddy as part of reuse. After the checks pass, return to [runbook Step 6](../deployment-manual.md#6-validate-the-applicationinfrastructure-boundary). Final application health and HTTPS checks occur after startup.
+If any check fails, resolve that failure before continuing. Do not recreate DNS zones, replace keys, delete certificate storage, or reload unchanged Caddy as part of reuse. After the checks pass, return to [runbook Step 6](deployment-manual.md#6-validate-the-applicationinfrastructure-boundary). Final application health and HTTPS checks occur after startup.
 
 ## Infrastructure shell inputs
 
@@ -304,7 +304,7 @@ The documented baseline uses an approved JSON service-account key. A staging iss
 
 If "Service account key creation is disabled" or `FAILED_PRECONDITION` appears, stop. The organization may enforce `iam.disableServiceAccountKeyCreation` or the newer managed equivalent. This is a security control, not a broken console. Ask the authorized security/org-policy owner to review the effective constraints for the dedicated project in [Organization Policies](https://console.cloud.google.com/iam-admin/orgpolicies). The owner must approve a keyless path or an explicitly scoped exception for this project/identity (if policy supports it), with time limit, authorization, effective policy evidence and restoration plan. Google documents [project/tag exemptions and troubleshooting](https://cloud.google.com/iam/docs/troubleshoot-org-policies) and [key creation](https://cloud.google.com/iam/docs/keys-create-delete); follow the current applicable policy, not a blanket organization override. If an exception is approved, verify effective scope before creating the key, then restore the approved inherited restriction/exception state and confirm it after issuance. Restoring a key-creation prohibition does not revoke an already issued key; rotate/revoke separately. If no approved path exists, deployment is blocked. Record actual approval and residual risk; do not claim an exception was restored without evidence.
 
-**Gate 5:** actual project ID, billing/API, NS/SOA/CNAME evidence, IAM scope and credential approval recorded. DNS-01 API capability is not proven until Phase 9. Return to [Step 6](../deployment-manual.md#6-validate-the-applicationinfrastructure-boundary) and use Phase 6 below.
+**Gate 5:** actual project ID, billing/API, NS/SOA/CNAME evidence, IAM scope and credential approval recorded. DNS-01 API capability is not proven until Phase 9. Return to [Step 6](deployment-manual.md#6-validate-the-applicationinfrastructure-boundary) and use Phase 6 below.
 
 ## Phase 6. Prepare the shared host Caddy service
 
@@ -502,7 +502,7 @@ The standard service uses persistent data under `/var/lib/caddy/.local/share/cad
 
 **Location:** Ubuntu root with the Caddy owner. Build a separate copy under `/etc/ledgeros-candidate`. Until Phase 10 keep the production Caddyfile and its imports in place so an unrelated reload or reboot cannot activate the proposed site.
 
-These commands assume the standard service user, a regular Caddyfile and relative `import sites/*.caddy`. Check the current imports with the owner first. For symlinks, absolute imports, nested dependencies or custom layouts, have the owner prepare an equivalent isolated tree and adapt the helper paths. Confirm that no live import includes the candidate directory. For an existing LedgerOS site, follow [hostname adoption](../deployment-manual.md#change-the-application-hostname) and merge reviewed local customizations into the generated source before copying.
+These commands assume the standard service user, a regular Caddyfile and relative `import sites/*.caddy`. Check the current imports with the owner first. For symlinks, absolute imports, nested dependencies or custom layouts, have the owner prepare an equivalent isolated tree and adapt the helper paths. Confirm that no live import includes the candidate directory. For an existing LedgerOS site, follow [hostname adoption](deployment-manual.md#change-the-application-hostname) and merge reviewed local customizations into the generated source before copying.
 
 ```bash
 python3 /srv/ledgeros/ops/preflight.py --config-only
@@ -578,7 +578,7 @@ check_ledgeros_site candidate
 
 For the default import expect the import line, canonical name, and two successful configuration checks. An alternative import is acceptable only when reviewed and the actual route and imported file are checked with matching paths. The candidate check adapts the complete Caddyfile as the service user with the service environment and checks one route for the canonical hostname to the loopback backend. It neither starts the site nor demonstrates DNS API authorization. If it fails, inspect the named file, stale site imports or service environment; fix through the generated config and shared proxy review, not additional conflicting site blocks. Repeat immediately before staging and production activation.
 
-**Gate 6:** module, environment, protected credential, candidate site and candidate route verified. Stop here and return to [runbook Step 6](../deployment-manual.md#6-validate-the-applicationinfrastructure-boundary), then initialize the application in Step 7. Runbook Steps 9 and 10 send you back here for issuance evidence and activation.
+**Gate 6:** module, environment, protected credential, candidate site and candidate route verified. Stop here and return to [runbook Step 6](deployment-manual.md#6-validate-the-applicationinfrastructure-boundary), then initialize the application in Step 7. Runbook Steps 9 and 10 send you back here for issuance evidence and activation.
 
 
 ## Phase 9. Test DNS authorization in isolated Caddy staging
@@ -777,7 +777,7 @@ On both paths validate the actual files as the service user before activation.
 check_ledgeros_site live
 ```
 
-Require `Configuration checks passed`. On failure stop, restore the saved main file and prior LedgerOS fragment (move a newly added fragment outside the import directory if previously absent), and have the owner validate the restored configuration before releasing the change window. On success follow 10.2 below once, then return to [Step 10 verification](../deployment-manual.md#10-activate-trusted-https).
+Require `Configuration checks passed`. On failure stop, restore the saved main file and prior LedgerOS fragment (move a newly added fragment outside the import directory if previously absent), and have the owner validate the restored configuration before releasing the change window. On success follow 10.2 below once, then return to [Step 10 verification](deployment-manual.md#10-activate-trusted-https).
 
 ### 10.2 Enable and apply the correct service action
 
@@ -845,7 +845,7 @@ curl --fail --show-error --resolve "$APP_HOST:443:$SERVER_IP" \
   "https://$APP_HOST/api/v1/health/"
 ```
 
-Expected `{"status":"ok"}` with standard certificate validation, **no `-k`**. A TLS error indicates trust/name/issuance; 502 means HTTPS answered but backend failed; return to [Step 7](../deployment-manual.md#7-initialize-the-application) and inspect gateway/Caddy logs. Inspect the served certificate identity (separate from curl trust validation):
+Expected `{"status":"ok"}` with standard certificate validation, **no `-k`**. A TLS error indicates trust/name/issuance; 502 means HTTPS answered but backend failed; return to [Step 7](deployment-manual.md#7-initialize-the-application) and inspect gateway/Caddy logs. Inspect the served certificate identity (separate from curl trust validation):
 
 ```bash
 set -o pipefail
@@ -882,4 +882,4 @@ rmdir -- "$HOME/ledgeros-key-transfer"
 
 On the workstation use its approved secure cleanup procedure for the specific original download (e.g. remove the known `KEY_FILE` and review trash, synced/backup locations and retention). Deletion on SSD/snapshot/sync storage does not guarantee erasure; if exposed, revoke/rotate the key. **Never remove the active `/etc/caddy/google-cloud-dns.json`** or delete the Cloud identity just because issuance succeeded. Follow the renewal monitoring in Operations and Phase 14. Do not print/store key contents in the acceptance record.
 
-**Gate 10:** trusted exact-host HTTPS and loopback backend, selected/running reviewed binary, certificate and cleanup evidence. Functional access still requires Phase 11; full production acceptance remains pending. Return to [Step 11](../deployment-manual.md#11-test-approved-clients).
+**Gate 10:** trusted exact-host HTTPS and loopback backend, selected/running reviewed binary, certificate and cleanup evidence. Functional access still requires Phase 11; full production acceptance remains pending. Return to [Step 11](deployment-manual.md#11-test-approved-clients).

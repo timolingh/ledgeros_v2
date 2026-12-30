@@ -1,16 +1,16 @@
 # LedgerOS Deployment Manual Rubric and Assessment
 
-**Historical assessment, superseded for the current runbook.** The ratings and statements below describe earlier revisions. Operator experience exposed missing helper/hostname prerequisites and mixed installed/source tooling during upgrades. They do not certify the consolidated runbook or its new upgrade tool. Current executed checks and remaining Ubuntu/operator acceptance work are recorded in [maintainer notes](deployment/maintainer-notes.md); retain the historical record without treating its scores as current evidence.
+**Historical assessment, superseded for the current runbook.** The ratings and statements below describe earlier revisions. Operator experience exposed missing helper/hostname prerequisites and mixed installed/source tooling during upgrades. They do not certify the consolidated runbook or its new upgrade tool. Current executed checks and remaining Ubuntu/operator acceptance work are recorded in [maintainer notes](../../../docs/admin/maintainer-notes.md); retain the historical record without treating its scores as current evidence.
 
 ## Shared Caddy verification
 
-The [current deployment manual](deployment-manual.md) covers a fresh Ubuntu installation behind a separately managed Caddy service. Django system and migration checks passed against disposable PostgreSQL, and the Docker suite passed all 199 tests. Caddy with the Google Cloud DNS module parsed the production site's private listener, hostname and DNS-01 policy. In a local smoke test with a trusted test certificate, Caddy returned HTTP 200 for health, Admin login and Admin CSS through the packaged gateway, including requests that supplied an incorrect forwarded scheme.
+The [current deployment manual](../../../docs/admin/deployment-manual.md) covers a fresh Ubuntu installation behind a separately managed Caddy service. Django system and migration checks passed against disposable PostgreSQL, and the Docker suite passed all 199 tests. Caddy with the Google Cloud DNS module parsed the production site's private listener, hostname and DNS-01 policy. In a local smoke test with a trusted test certificate, Caddy returned HTTP 200 for health, Admin login and Admin CSS through the packaged gateway, including requests that supplied an incorrect forwarded scheme.
 
 Google Cloud DNS issuance, renewal and target-host network and boot acceptance remain pending. The assessments below cover the earlier Ubuntu package that terminated TLS in Nginx.
 
 ## Readability review — 1 December 2026
 
-The revised [deployment manual](deployment-manual.md) is assessed at **4/5 for readability** against the practical standard established by its rewritten Configuration and command convention section. This supersedes the historical 5/5 clarity rating below. The earlier review placed too much weight on coverage and too little on whether a reader could execute each procedure without filling in missing steps.
+The revised [deployment manual](../../../docs/admin/deployment-manual.md) is assessed at **4/5 for readability** against the practical standard established by its rewritten Configuration and command convention section. This supersedes the historical 5/5 clarity rating below. The earlier review placed too much weight on coverage and too little on whether a reader could execute each procedure without filling in missing steps.
 
 This review covers the document and its agreement with the repository scripts. It is not a new live deployment test or a recalculation of the historical overall score. The prior 95/100 score and recorded runtime tests below describe the earlier assessment, not new evidence from this revision.
 
@@ -44,7 +44,7 @@ Remaining limits: certificate-provider commands, network policy implementation, 
 
 The following rubric, scores and executed checks are retained as historical evidence. Its 5/5 clarity rating is superseded by the review above.
 
-Reviewed 30 November 2026 against base revision `d16d431` plus this working tree. This is the author's assessment of the [deployment manual](deployment-manual.md) and [packaged workflow](../deploy/ubuntu/README.md) for Docker Engine on Ubuntu Server, with internal HTTPS at `ledgeros.forteresources.com`. The revised score is **95/100**, up from the previous 91/100. It measures the documented, tested deployment workflow, not acceptance of a particular live Ubuntu server.
+Reviewed 30 November 2026 against base revision `d16d431` plus this working tree. This is the author's assessment of the [deployment manual](../../../docs/admin/deployment-manual.md) and [packaged workflow](../../../deploy/ubuntu/README.md) for Docker Engine on Ubuntu Server, with internal HTTPS at `ledgeros.forteresources.com`. The revised score is **95/100**, up from the previous 91/100. It measures the documented, tested deployment workflow, not acceptance of a particular live Ubuntu server.
 
 ## Rubric
 
@@ -139,7 +139,7 @@ The test host uses Docker Desktop to run Linux containers; it is not a booted Ub
 
 ## Evidence sources
 
-Repository review covered [production settings](../config/settings/production.py), [base settings](../config/settings/base.py), [runtime dependencies](../pyproject.toml), [model exports](../apps/accounting/models/__init__.py), [account balance selection](../apps/accounting/selectors/balances.py) and the active [deployment and quality specification](PRD.md#quality). Official Docker, Django, Nginx, certificate and PostgreSQL references are linked at their point of use in the manual.
+Repository review covered [production settings](../../../config/settings/production.py), [base settings](../../../config/settings/base.py), [runtime dependencies](../../../pyproject.toml), [model exports](../../../apps/accounting/models/__init__.py), [account balance selection](../../../apps/accounting/selectors/balances.py) and the active [deployment and quality specification](../../../docs/PRD.md#quality). Official Docker, Django, Nginx, certificate and PostgreSQL references are linked at their point of use in the manual.
 
 ## Acceptance result
 

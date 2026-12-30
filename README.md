@@ -1,17 +1,14 @@
 # LedgerOS
 
-The [product requirements document](docs/PRD.md) describes current functionality, limitations, and desired behavior. It is the active product specification.
+## Documentation
 
-The [user manual](docs/user-manual.md) explains bookkeeping workflows, accounting controls, and period-end work. Its [rubric review](docs/user-manual-review.md) records the drafting assessment and verification limits.
+- [Administrator document set](docs/admin/README.md): deployment, infrastructure, maintenance, and validation status.
+- [General-user document set](docs/user/README.md): one manual for all users, regardless of access level.
+- [Product requirements document](docs/PRD.md): current functionality, limitations, and desired behavior; the active product specification.
+- [Documentation archive](archived_docs/INDEX.md): historical material and documents archived during reorganization.
 
-Choose your workflow:
+## Supporting references
 
-- [Development and testing](docs/development.md): start locally through Nginx or use the existing direct Django workflow.
-- [Production runbook](docs/deployment-manual.md): installation, upgrade, rollback, deliberate reinstall, backups and acceptance in one document.
-- [DNS, Caddy and certificates](docs/deployment/dns-and-certificates.md): provision or reuse the separate infrastructure layer.
-
-The [Ubuntu deployment package](deploy/ubuntu/README.md) supplies the installer and templates. Setup preserves installed files; switching source revisions does not upgrade them. The new upgrade preparation tool requires a release containing it and is not available in `v0.2.0-alpha`. See [validation evidence and remaining work](docs/deployment/maintainer-notes.md).
-
-[Archived documentation](archived_docs/INDEX.md) · [Agent instructions](CLAUDE.md)
-
-[Gap review and disposition status](archived_docs/reviews/2026-11-25/gap-review.md)
+- [Changelog](CHANGELOG.md)
+- [Ubuntu deployment package](deploy/ubuntu/README.md)
+- [Agent instructions](CLAUDE.md) and [AI agent guidance](docs/ai-agent-guidance.md)

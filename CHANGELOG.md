@@ -13,8 +13,8 @@ This first tagged release packages the Ubuntu deployment tools and operator guid
 
 - Configure a private hostname during installation and check the generated configuration before starting services.
 - Serve private HTTPS through host Caddy with Google Cloud DNS validation and a containerized Nginx gateway.
-- Follow the [installation guide](docs/deployment-manual.md) for setup, backup, recovery, upgrades and rollback.
+- Follow the [installation guide](docs/admin/deployment-manual.md) for setup, backup, recovery, upgrades and rollback.
 
-Existing installations retain their generated files on rerun. Review the [upgrade procedure](docs/deployment/upgrade.md) before adopting the new templates.
+Existing installations retain their generated files on rerun. Review the [upgrade procedure](archived_docs/2026-12-30/docs/deployment/upgrade.md) before adopting the new templates.
 
 Independent Ubuntu installation, live certificate issuance and renewal, off-host recovery and accounting reconciliation remain pending.
