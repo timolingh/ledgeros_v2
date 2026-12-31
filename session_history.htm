@@ -4572,3 +4572,41 @@ Commit 4 completed: **`56a9fae` — Validate persisted invoice and bill posting*
 **384 tests passed**, plus migration, documentation, and deployment checks.
 
 Working tree clean; QA resources removed. Committed locally, not pushed.
+
+
+---
+
+# Session continuation — proposed commits 5–8 (2026-12-31)
+
+This section summarizes the session; it is not a verbatim transcript.
+
+The user asked to read this history and identify progress through the proposed commits, then directed work on commit 5. The user asked about decisions for subsequent commits and approved proceeding through commit 8.
+
+## Completed local commits
+
+| Proposed commit | Git commit | Result | Validation |
+|---|---|---|---|
+| 5 | `cf3414c` — Prevent invalid and repeated payment applications | #37: lock persisted payment and target records, validate settlement eligibility, enforce payment availability and document balances, and link settlement journals atomically. | 446 tests passed. |
+| 6 | `5f8b296` — Validate credit eligibility and preserve accounting dates | #39/#40: bound credits by document outstanding, serialize credits with payments, require explicit credit dates, preserve first-line allocation, and link credit settlement journals. | 516 tests passed. |
+| 7 | `5bda5d7` — Reconcile signed report drill-down and earnings detail | #35: return signed journal contributions alongside original unsigned amounts, include cumulative current-earnings detail, and validate account/date scope. | 537 tests passed. |
+| 8 | `ec2084e` — Reconcile bank statements against dedicated GL balances | #43: GL-backed balances, exact existing-line linkage, explicit outstanding items, completion snapshots, and audited replacements. | 559 tests passed. |
+
+## Approved decisions for commit 8
+
+- Each bank account requires a dedicated GL account. Book balance includes posted opening entries, payments, manual journals, and reversals. Preserve and flag legacy shared mappings; do not guess how to divide their history.
+- Allow outstanding items. Every statement line must be matched, and the operator must explicitly confirm every outstanding book line. Carry outstanding items forward; adjusted statement balance must equal GL. Linking an existing settlement must never repost it.
+- Preserve completed reconciliation records and evidence. Detect invalidating backdated changes and reversals as requiring review. Recovery creates an audited replacement linked to the original, without balancing plugs or rewriting completed accounting evidence.
+
+## Commit 8 implementation and verification
+
+- Added migration `0015_bank_gl_reconciliation`: flags shared bank mappings, links historical bank transactions only when an exact GL line is unambiguous, and preserves legacy completion records for review.
+- Added `link_bank_journal_line` and `replace_bank_reconciliation` services. Completion records GL evidence, opening/ending balances, matches, and explicitly confirmed outstanding items. Successful replacement transfers active match claims while retaining original matches and snapshots.
+- Exposed GL balances, completion evidence, and review information in read-only API/Admin surfaces. Updated the PRD and user manual.
+- Tested actual customer/vendor settlement linkage without duplicate posting, reversals and cutoff dates, opening evidence, outstanding carry-forward, concurrent operations, audit rollback, legacy migration/recovery, and downstream review after predecessor replacement.
+- The initial full run identified an old test fixture that shared one GL account between two banks. Updated it to use dedicated accounts in accordance with the approved rule; the final full run passed all **559 tests**, with six existing Django deprecation warnings.
+- Django system checks, migration drift/application checks, documentation checks, static-file collection, and Nginx smoke checks passed. The documentation checker reported 25 documents, 168 Bash blocks, 380 local links, and zero errors. Nginx checks covered health, static CSS, CSRF login, and protected password save.
+- Removed the disposable `ledgeros-docs-qa` containers, network, and volumes after validation.
+
+At the end of implementation, branch `bug_fix_2` was clean at `ec2084e`. All four commits were local and had not been pushed. Proposed commits through **8** are complete; **9** is the next proposed commit.
+
+The user then requested appending this session to the history. This section records that continuation in `session_history.htm`; the history append itself is a separate working-tree change.
