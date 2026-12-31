@@ -11,6 +11,7 @@ from django.utils import timezone
 
 from apps.accounting.models import Account, AccountingPeriod, AuditLog, BankAccount, BankReconciliation, BankReconciliationMatch, BankStatementLine, BankTransaction, JournalEntry, JournalLine, ReportView, SyncEventRecord, TaxCode
 from apps.accounting.selectors import account_balance
+from apps.accounting.selectors.banking import reconciliation_review
 from apps.accounting.services import change_period_status, post_journal_entry, reverse_journal_entry
 from apps.accounting.services.reporting import save_report_view, save_tax_code
 from apps.accounting.services.banking import save_bank_account
@@ -83,6 +84,7 @@ class BankAccountAdminForm(forms.ModelForm):
 
 @admin.register(BankAccount)
 class BankAccountAdmin(AccountingAdminMixin, admin.ModelAdmin):
+    readonly_fields = ["mapping_review_required"]
     form = BankAccountAdminForm
     exclude = ["entity"]
     list_display = ["name", "bank_name", "account_number", "ledger_account", "status", "current_balance"]
@@ -91,7 +93,10 @@ class BankAccountAdmin(AccountingAdminMixin, admin.ModelAdmin):
 
     @admin.display(description="Current balance")
     def current_balance(self, obj: BankAccount):
-        return obj.current_balance()
+        try:
+            return obj.current_balance()
+        except ValidationError:
+            return "Mapping review required"
 
     def save_model(self, request, obj, form, change):
         # The form has already modified obj; use persisted values for the audit's before snapshot.
@@ -118,7 +123,7 @@ class BankTransactionAdmin(AccountingAdminMixin, admin.ModelAdmin):
     list_display = ["bank_account", "transaction_date", "transaction_type", "amount", "source_type", "source_id"]
     list_filter = ["transaction_type", "transaction_date", "bank_account"]
     search_fields = ["memo", "source_type"]
-    readonly_fields = ["entity", "bank_account", "journal_entry", "transaction_date", "amount", "transaction_type", "source_type", "source_id", "memo", "created_at"]
+    readonly_fields = ["entity", "bank_account", "journal_entry", "journal_line", "transaction_date", "amount", "transaction_type", "source_type", "source_id", "memo", "created_at"]
 
     def has_add_permission(self, request):
         return False
@@ -149,9 +154,16 @@ class BankStatementLineAdmin(AccountingAdminMixin, admin.ModelAdmin):
 
 @admin.register(BankReconciliation)
 class BankReconciliationAdmin(AccountingAdminMixin, admin.ModelAdmin):
-    list_display = ["bank_account", "start_date", "end_date", "status", "statement_ending_balance", "cleared_balance"]
+    @admin.display(description="GL verification")
+    def review(self, obj):
+        result = reconciliation_review(obj)
+        if result["review_required"]:
+            return "; ".join(result["review_reasons"])
+        return "Verified" if obj.status == BankReconciliation.Status.COMPLETED else "Ready for completion review"
+
+    list_display = ["bank_account", "start_date", "end_date", "status", "statement_ending_balance", "cleared_balance", "review"]
     list_filter = ["status", "bank_account"]
-    readonly_fields = ["entity", "bank_account", "start_date", "end_date", "status", "statement_ending_balance", "cleared_balance", "created_at", "updated_at"]
+    readonly_fields = ["entity", "bank_account", "start_date", "end_date", "status", "statement_ending_balance", "cleared_balance", "statement_opening_balance", "opening_cleared_line_ids", "completion_snapshot", "completed_at", "replaces", "replacement_reason", "review", "created_at", "updated_at"]
 
     def has_add_permission(self, request):
         return False
@@ -166,7 +178,7 @@ class BankReconciliationAdmin(AccountingAdminMixin, admin.ModelAdmin):
 @admin.register(BankReconciliationMatch)
 class BankReconciliationMatchAdmin(AccountingAdminMixin, admin.ModelAdmin):
     list_display = ["reconciliation", "statement_line", "bank_transaction", "matched_amount"]
-    readonly_fields = ["reconciliation", "statement_line", "bank_transaction", "matched_amount", "created_at"]
+    readonly_fields = ["reconciliation", "statement_line", "bank_transaction", "matched_amount", "is_current", "created_at"]
 
     def has_add_permission(self, request):
         return False

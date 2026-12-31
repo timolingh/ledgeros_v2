@@ -25,6 +25,8 @@ from .banking import (
     create_bank_reconciliation,
     create_bank_statement_line,
     match_bank_statement_line,
+    link_bank_journal_line,
+    replace_bank_reconciliation,
     record_bank_transaction,
     save_bank_account,
 )
@@ -70,6 +72,8 @@ __all__ = [
     "issue_customer_credit",
     "issue_vendor_credit",
     "match_bank_statement_line",
+    "link_bank_journal_line",
+    "replace_bank_reconciliation",
     "record_bank_transaction",
     "post_bill",
     "post_invoice",

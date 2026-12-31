@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import date
 
+from django.core.exceptions import ValidationError
 from rest_framework import serializers
 
 from apps.accounting.models import (
@@ -17,7 +18,7 @@ from apps.accounting.models import (
     TaxCode,
 )
 from apps.accounting.selectors import account_balance
-from apps.accounting.selectors.banking import bank_account_balance
+from apps.accounting.selectors.banking import bank_account_balance, bank_mapping_errors, reconciliation_review
 from apps.accounting.services import JournalLineInput, post_journal_entry, reverse_journal_entry, update_draft_journal_entry
 from apps.accounting.services.entities import get_default_entity
 from apps.accounting.services.reporting import save_report_view, save_tax_code
@@ -160,6 +161,7 @@ class TaxCodeSerializer(serializers.ModelSerializer):
 
 
 class BankAccountSerializer(serializers.ModelSerializer):
+    mapping_review_reasons = serializers.SerializerMethodField()
     current_balance = serializers.SerializerMethodField()
     ledger_account_code = serializers.CharField(source="ledger_account.account_code", read_only=True)
     ledger_account_name = serializers.CharField(source="ledger_account.name", read_only=True)
@@ -176,16 +178,25 @@ class BankAccountSerializer(serializers.ModelSerializer):
             "ledger_account_code",
             "ledger_account_name",
             "current_balance",
+            "mapping_review_required",
+            "mapping_review_reasons",
             "created_at",
             "updated_at",
         ]
         read_only_fields = fields
 
-    def get_current_balance(self, obj: BankAccount) -> str:
-        return str(bank_account_balance(obj))
+    def get_current_balance(self, obj: BankAccount) -> str | None:
+        try:
+            return str(bank_account_balance(obj))
+        except ValidationError:
+            return None
+
+    def get_mapping_review_reasons(self, obj):
+        return bank_mapping_errors(obj)
 
 
 class BankReconciliationSerializer(serializers.ModelSerializer):
+    review = serializers.SerializerMethodField()
     bank_account_name = serializers.CharField(source="bank_account.name", read_only=True)
     bank_account_ledger_account_code = serializers.CharField(source="bank_account.ledger_account.account_code", read_only=True)
     bank_account_ledger_account_name = serializers.CharField(source="bank_account.ledger_account.name", read_only=True)
@@ -205,13 +216,25 @@ class BankReconciliationSerializer(serializers.ModelSerializer):
             "statement_ending_balance",
             "cleared_balance",
             "book_balance",
+            "statement_opening_balance",
+            "completion_snapshot",
+            "completed_at",
+            "replaces",
+            "replacement_reason",
+            "review",
             "created_at",
             "updated_at",
         ]
         read_only_fields = fields
 
-    def get_book_balance(self, obj: BankReconciliation) -> str:
-        return str(bank_account_balance(obj.bank_account, as_of=obj.end_date))
+    def get_book_balance(self, obj: BankReconciliation) -> str | None:
+        try:
+            return str(bank_account_balance(obj.bank_account, as_of=obj.end_date))
+        except ValidationError:
+            return None
+
+    def get_review(self, obj):
+        return reconciliation_review(obj)
 
 
 class BankTransactionSerializer(serializers.Serializer):

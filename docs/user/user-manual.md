@@ -257,20 +257,19 @@ There is no supported coordinated document void workflow. Reversing a document o
 
 ## Reconcile bank records
 
-**Prerequisites:** Bank statement, agreed date range and ending balance, complete source transactions, and technical support. Creating statement lines, matching, and completing reconciliation are service workflows; Admin only displays the results.
+**Prerequisites:** Bank statement, opening/ending balances, agreed dates, complete source transactions, and technical support. Each bank needs a dedicated GL account. Statement creation, matching and completion use application services; Admin displays the results.
 
-1. Independently reconcile the bank statement to the linked GL account, including opening balance, deposits in transit, outstanding disbursements, fees, direct journals, payments, and reversals. Document every reconciling item.
-2. Give support the bank account, start/end dates, statement ending balance, and statement lines. Use positive statement amounts for deposits and negative for withdrawals.
-3. Review proposed one-to-one matches. Bank/entity must agree; both dates must fall within the reconciliation range and amounts must agree exactly by sign and type. Split, partial, and automatic matching are unsupported.
-4. In Admin inspect **Bank statement lines**, **Bank transactions**, and the reconciliation match list. Verify the matched records against the statement before asking support to complete the reconciliation.
-5. Support completes only when all statement lines for the bank/range are matched to that reconciliation and ending balance equals the calculated operational bank balance.
-6. Reopen the reconciliation record and verify `completed`, dates, ending balance, and cleared balance. Retain the independent GL reconciliation from step 1.
+1. Verify opening balance, deposits in transit, outstanding disbursements, fees, direct journals, payments and reversals against the bank GL. For initial cutover, give support the pre-start GL line IDs already cleared at the statement opening. Later openings must equal the prior verified statement ending.
+2. Give support the bank account, dates, opening/ending balances and signed statement lines (positive deposits, negative withdrawals). Support links existing payment/manual/reversal GL lines with `link_bank_journal_line`; linking does not post another settlement.
+3. Review exact one-to-one matches. Bank/entity and signed amounts must agree. Statement dates must fall within the range; book dates may be earlier for outstanding items but cannot be after the statement ending date. Split, partial and automatic matching are unsupported.
+4. Inspect statement lines, bank transactions and matches in Admin. Explicitly approve every outstanding book line. All statement lines must be matched; opening plus statement activity must equal ending; ending plus signed outstanding items must equal GL book balance.
+5. Support completes with the exact outstanding GL line IDs. Check `completed`, the completion snapshot, GL book balance, outstanding items and **GL verification**. Retain the bank statement and workpapers. Outstanding items carry forward until matched on a later statement.
 
-**Completion check:** Matched operational activity is accounted for and the separate GL reconciliation is supported. A completed reconciliation alone does not establish GL agreement.
+**Current balance** is GL debits minus credits, including payments, opening/manual entries and reversals; drafts are excluded. **Cleared balance** is matched signed activity for this statement, not a closing balance. Completion and linkage create no journal.
 
-The displayed bank **Current balance** is operational deposits minus withdrawals, optionally through a requested date. It excludes ledger movements without bank transaction rows and does not remove reversed journals. For example, reversing a 100 deposit can leave operational balance 100 while GL is zero. **Cleared balance** is the sum of matched signed activity, not a closing balance including an opening balance.
+Review warnings do not rewrite completed records. Backdated entries or reversals within the cutoff require review. A reversal dated after the cutoff leaves the historical balance intact. Support can create an audited replacement with `replace_bank_reconciliation`, a reason and verified evidence, then rematch and complete it. The original snapshot and matches remain available; active match claims transfer only after successful completion. Review subsequent reconciliations after replacing a predecessor.
 
-Completion creates no journal. Failed completion leaves the reconciliation open and existing matches intact. There is no supported unmatch or completed-reconciliation reopen action; have support investigate a wrong match before attempting further changes.
+Legacy shared GL mappings show an unavailable balance and require accounting review; the system never guesses how to divide historical cash. Historical transactions with ambiguous GL attribution and legacy completions without snapshots also require review. Failed completion leaves the reconciliation open and its matches intact. There is no open-match editing screen; investigate an incorrect match with technical support.
 
 ## Run and review reports
 
@@ -363,7 +362,7 @@ Use **Mark selected periods locked** only after final review and explicit organi
 | Payment exceeds outstanding | Review prior payments, credits and uncertain submissions. Do not split or relabel an overpayment to bypass validation. | Applied amount is supported; any excess is handled under an external approved plan. |
 | Authentication or permission failure | Ask the administrator to check active staff status and Accounting Operator membership, or integration client configuration, scope and signing. | Correct authorized access succeeds without shared credentials. |
 | Timeout or repeated submission | Preserve the original operation identity and ask support to check its outcome before retrying. | One intended accounting result is traced; unchanged retry returns the original result. |
-| Wrong reconciliation match or completion failure | Compare signed amount, bank, dates, prior matches and operational balance; stop before adding compensating transactions. | Support resolves the discrepancy using a supported path; independent GL reconciliation remains valid. |
+| Wrong reconciliation match or completion failure | Compare signed amounts, bank, dates, prior matches, opening balance and outstanding GL items. | Support investigates; completed records use an audited replacement with verified evidence. |
 | Report or drill-down disagrees | Check dates, basis, draft status, inactive accounts, reversal signs and report-specific limits. | A documented signed reconciliation explains every material difference. |
 
 If any correction would affect a posted document or application, include both the GL and operational records in the investigation. Do not close an exception solely because a compensating journal restores a control-account total.
@@ -405,4 +404,4 @@ At 31 January, the expected balances are Cash debit 350.00, AR debit 400.00, AP 
 
 Under the current application's payment-application cash calculation, this simple example yields revenue 600.00, expense 250.00, and net income 350.00. This example does not resolve the mixed-account, direct-journal, credit or reversal limitations described in the reporting section.
 
-Do not add separate bank deposits/withdrawals for the same receipt and payment just to populate operational bank records; they would post additional journals. Request support to reconcile the operational bank model to these existing GL effects. Retain the bank statement reconciliation independently.
+Do not add separate bank deposits/withdrawals for the same receipt and payment just to populate operational bank records; they would post additional journals. Request support to link these existing GL lines for matching without reposting, then verify the completed reconciliation snapshot against the statement.

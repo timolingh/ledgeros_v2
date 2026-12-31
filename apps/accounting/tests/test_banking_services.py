@@ -81,6 +81,7 @@ def bank_account(entity, cash_account):
 
 @pytest.fixture
 def second_bank_account(entity, cash_account):
+    cash_account = Account.objects.create(entity=entity, account_code="1020", name="Payroll cash", type="asset", normal_balance="debit")
     return BankAccount.objects.create(
         entity=entity,
         name="Payroll Checking",
