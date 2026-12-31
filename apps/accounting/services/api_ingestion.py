@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
@@ -31,7 +32,7 @@ from apps.accounting.models import (
     Vendor,
 )
 from apps.accounting.services.ar_ap import apply_payment_to_bill, apply_payment_to_invoice, issue_customer_credit, issue_vendor_credit, post_bill, post_invoice
-from apps.accounting.services.audit import audit_success
+from apps.accounting.services.audit import audit_success, audit_client, snapshot
 from apps.accounting.services.banking import record_bank_transaction
 from apps.accounting.services.entities import get_default_entity
 from apps.accounting.services.posting import JournalLineInput, create_and_post_journal_entry
@@ -54,65 +55,72 @@ def _ensure_mapping(data: Any, *, error_message: str) -> dict[str, Any]:
     return data
 
 
+SCOPES = frozenset({'customers', 'vendors', 'invoices', 'bills', 'payments', 'banking', 'sync_events', 'credits'})
+EVENT_TYPES = frozenset({'customer.upsert_requested', 'vendor.upsert_requested', 'invoice.post_requested',
+                         'bill.post_requested', 'payment.post_requested', 'bank.deposit_requested',
+                         'bank.withdrawal_requested', 'sync.event_received', 'credit.post_requested', 'refund.post_requested'})
+
+
+class ClientRegistryLoader(yaml.SafeLoader):
+    """Reject duplicate mapping keys instead of silently taking the last value."""
+
+
+def _unique_mapping(loader, node):
+    result = {}
+    for key_node, value_node in node.value:
+        key = loader.construct_object(key_node)
+        if not isinstance(key, str) or key in result:
+            raise ValidationError('API client YAML has an invalid or duplicate mapping key.')
+        result[key] = loader.construct_object(value_node)
+    return result
+
+
+ClientRegistryLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _unique_mapping)
+
+
 def load_api_client_configs(path: str | Path | None = None) -> dict[str, ApiClientConfig]:
-    raw_path = path or os.getenv("LEDGEROS_API_CLIENTS_CONFIG", "")
+    raw_path = path or os.getenv('LEDGEROS_API_CLIENTS_CONFIG', '')
     if not raw_path:
         return {}
-    config_path = Path(raw_path).expanduser()
-    if not config_path.exists():
-        raise ValidationError(f"API client config file not found: {config_path}")
-
-    with open(config_path, "r", encoding="utf-8") as handle:
-        raw = yaml.safe_load(handle) or {}
-    data = _ensure_mapping(raw, error_message="API client YAML must be a mapping.")
-
-    api_clients = data.get("api_clients")
-    if not isinstance(api_clients, list) or not api_clients:
-        raise ValidationError("API client YAML must contain a non-empty api_clients list.")
-
-    configs: dict[str, ApiClientConfig] = {}
-    for index, item in enumerate(api_clients, start=1):
-        if not isinstance(item, dict):
-            raise ValidationError(f"API client entry {index} must be a mapping.")
-
-        client_id = str(item.get("client_id", "")).strip()
-        enabled = bool(item.get("enabled", True))
-        secret_env = str(item.get("secret_env", "")).strip()
-        api_key_env = str(item.get("api_key_env", "")).strip() or None
-        scopes = item.get("scopes")
-        allowed_event_types = item.get("allowed_event_types")
-
-        if not client_id:
-            raise ValidationError(f"API client entry {index} requires client_id.")
+    try:
+        with Path(raw_path).expanduser().open(encoding='utf-8') as handle:
+            data = yaml.load(handle, Loader=ClientRegistryLoader)
+    except (OSError, UnicodeError, yaml.YAMLError, RecursionError) as exc:
+        # Parser exceptions can contain credential-bearing YAML source lines.
+        raise ValidationError('Cannot read API client registry: unreadable file or invalid YAML.') from None
+    if not isinstance(data, dict) or set(data) != {'api_clients'}:
+        raise ValidationError('API client YAML must contain only api_clients.')
+    clients = data['api_clients']
+    if not isinstance(clients, list) or not clients:
+        raise ValidationError('API client YAML must contain a non-empty api_clients list.')
+    configs = {}
+    required = {'client_id', 'enabled', 'secret_env', 'scopes', 'allowed_event_types'}
+    for index, item in enumerate(clients, 1):
+        prefix = f'API client entry {index}'
+        if not isinstance(item, dict) or not required <= item.keys() or item.keys() - required - {'api_key_env'}:
+            raise ValidationError(f'{prefix}: missing required or unsupported keys; plaintext secrets are prohibited.')
+        if type(item['enabled']) is not bool:
+            raise ValidationError(f'{prefix}: enabled must be a boolean.')
+        client_id = item['client_id']
+        if not isinstance(client_id, str) or not re.fullmatch(r'[A-Za-z0-9_.-]{1,64}', client_id):
+            raise ValidationError(f'{prefix}: client_id must be a nonempty identifier (maximum 64 characters).')
         if client_id in configs:
-            raise ValidationError(f"Duplicate API client_id in YAML: {client_id}")
-        if not secret_env:
-            raise ValidationError(f"API client {client_id} requires secret_env.")
-        if not isinstance(scopes, list) or not scopes:
-            raise ValidationError(f"API client {client_id} requires a non-empty scopes list.")
-        if not isinstance(allowed_event_types, list) or not allowed_event_types:
-            raise ValidationError(f"API client {client_id} requires a non-empty allowed_event_types list.")
-
-        secret_value = os.getenv(secret_env)
-        if not secret_value:
-            raise ValidationError(f"API client {client_id} secret env var is missing: {secret_env}")
-        if api_key_env and not os.getenv(api_key_env):
-            raise ValidationError(f"API client {client_id} API key env var is missing: {api_key_env}")
-
-        configs[client_id] = ApiClientConfig(
-            client_id=client_id,
-            enabled=enabled,
-            secret_env=secret_env,
-            scopes=tuple(str(scope).strip() for scope in scopes if str(scope).strip()),
-            allowed_event_types=tuple(str(event_type).strip() for event_type in allowed_event_types if str(event_type).strip()),
-            api_key_env=api_key_env,
-        )
-
-        if not configs[client_id].scopes:
-            raise ValidationError(f"API client {client_id} requires at least one non-empty scope.")
-        if not configs[client_id].allowed_event_types:
-            raise ValidationError(f"API client {client_id} requires at least one non-empty allowed event type.")
-
+            raise ValidationError(f'{prefix}: duplicate client_id.')
+        for key in ('secret_env', 'api_key_env'):
+            if key in item and (not isinstance(item[key], str) or not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', item[key])):
+                raise ValidationError(f'{prefix}: {key} must name an environment variable.')
+        for key, vocabulary in (('scopes', SCOPES), ('allowed_event_types', EVENT_TYPES)):
+            values = item[key]
+            if not isinstance(values, list) or not values or any(not isinstance(v, str) or v not in vocabulary for v in values):
+                raise ValidationError(f'{prefix}: {key} must be a nonempty list of supported strings.')
+            if len(set(values)) != len(values):
+                raise ValidationError(f'{prefix}: duplicate {key}.')
+        if not os.getenv(item['secret_env']):
+            raise ValidationError(f'{prefix}: HMAC secret environment variable is missing.')
+        # Legacy api_key_env is accepted for migration only; never enables authentication.
+        configs[client_id] = ApiClientConfig(client_id=client_id, enabled=item['enabled'],
+            secret_env=item['secret_env'], scopes=tuple(item['scopes']),
+            allowed_event_types=tuple(item['allowed_event_types']), api_key_env=item.get('api_key_env'))
     return configs
 
 
@@ -415,6 +423,8 @@ def submit_customer_event(*, client_id: str, idempotency_key: str, nonce: str, p
             customer_code=customer_code,
             defaults=customer_defaults,
         )
+        fields = ("customer_code", "name", "status", "default_ar_account_id")
+        before = None if created else snapshot(customer, fields)
         if not created:
             customer.name = payload["name"]
             customer.status = payload.get("status", customer.status)
@@ -439,6 +449,8 @@ def submit_customer_event(*, client_id: str, idempotency_key: str, nonce: str, p
                 }
             )
 
+        audit_success(action="customer_created" if created else "customer_updated", record=customer, source="api",
+                      metadata={"before": before, "after": snapshot(customer, fields)})
         response_payload = _build_customer_payload(customer, client_id=client_id)
         return 201 if created else 200, response_payload, "Customer", customer.id, None
 
@@ -483,6 +495,10 @@ def provision_customer_event(*, client_id: str, idempotency_key: str, nonce: str
         )
         verify(customer)
         customer.full_clean()
+        if created:
+            audit_success(action="customer_created", record=customer, source="api",
+                          metadata={"before": None, "after": snapshot(customer, (
+                              "customer_code", "name", "status", "default_ar_account_id"))})
         return (201 if created else 200, _build_customer_payload(customer, client_id=client_id),
                 "Customer", customer.id, None)
 
@@ -513,6 +529,8 @@ def submit_vendor_event(*, client_id: str, idempotency_key: str, nonce: str, pay
             vendor_code=vendor_code,
             defaults=vendor_defaults,
         )
+        fields = ("vendor_code", "name", "status", "default_ap_account_id")
+        before = None if created else snapshot(vendor, fields)
         if not created:
             vendor.name = payload["name"]
             vendor.status = payload.get("status", vendor.status)
@@ -537,6 +555,8 @@ def submit_vendor_event(*, client_id: str, idempotency_key: str, nonce: str, pay
                 }
             )
 
+        audit_success(action="vendor_created" if created else "vendor_updated", record=vendor, source="api",
+                      metadata={"before": before, "after": snapshot(vendor, fields)})
         response_payload = _build_vendor_payload(vendor, client_id=client_id)
         return 201 if created else 200, response_payload, "Vendor", vendor.id, None
 
@@ -589,7 +609,8 @@ def _submit_api_request(
     except IntegrityError as exc:
         raise ValidationError({"nonce": "This nonce has already been used."}) from exc
 
-    status_code, response_payload, domain_object_type, domain_object_id, journal_entry_id = create_response()
+    with audit_client(client_id):
+        status_code, response_payload, domain_object_type, domain_object_id, journal_entry_id = create_response()
     record.response_status_code = status_code
     record.response_payload = response_payload
     record.domain_object_type = domain_object_type

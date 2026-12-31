@@ -8,3 +8,10 @@ class AccountingConfig(AppConfig):
 
     def ready(self) -> None:
         from . import signals  # noqa: F401
+
+
+from django.contrib.admin.apps import AdminConfig
+
+
+class LedgerOSAdminConfig(AdminConfig):
+    default_site = 'apps.accounting.admin_site.LedgerOSAdminSite'

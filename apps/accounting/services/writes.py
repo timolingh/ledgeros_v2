@@ -7,6 +7,7 @@ from django.db import transaction
 
 from apps.accounting.models import Account, AccountingPeriod, Entity
 from apps.accounting.services.entities import get_default_entity
+from apps.accounting.services.audit import audit_success, snapshot
 
 UNDEPOSITED_FUNDS_ACCOUNT_CODE = "1010"
 UNDEPOSITED_FUNDS_ACCOUNT_NAME = "Undeposited Funds"
@@ -15,8 +16,10 @@ CASH_ACCOUNT_NAME = "Cash"
 
 
 @transaction.atomic
-def save_account(*, account: Account | None = None, entity: Entity | None = None, account_code: str, name: str, type: str, normal_balance: str, is_active: bool = True) -> Account:
+def save_account(*, account: Account | None = None, entity: Entity | None = None, account_code: str, name: str, type: str, normal_balance: str, is_active: bool = True, user=None, source: str = "manual") -> Account:
     entity = entity or get_default_entity()
+    fields = ("account_code", "name", "type", "normal_balance", "is_active")
+    before = snapshot(account, fields)
     if account is None:
         account = Account(entity=entity, account_code=account_code, name=name, type=type, normal_balance=normal_balance, is_active=is_active)
     else:
@@ -29,6 +32,8 @@ def save_account(*, account: Account | None = None, entity: Entity | None = None
             account.entity = entity
     account.full_clean()
     account.save()
+    audit_success(action="account_created" if before is None else "account_updated", record=account, user=user, source=source,
+                  metadata={"before": before, "after": snapshot(account, fields)})
     return account
 
 
@@ -96,8 +101,10 @@ def _assert_period_dates_are_valid(*, period: AccountingPeriod | None, entity: E
 
 
 @transaction.atomic
-def save_accounting_period(*, period: AccountingPeriod | None = None, start_date: date, end_date: date, name: str = "", entity: Entity | None = None) -> AccountingPeriod:
+def save_accounting_period(*, period: AccountingPeriod | None = None, start_date: date, end_date: date, name: str = "", entity: Entity | None = None, user=None, source: str = "manual") -> AccountingPeriod:
     entity = entity or get_default_entity()
+    fields = ("name", "start_date", "end_date", "status")
+    before = snapshot(period, fields)
     _assert_period_dates_are_valid(period=period, entity=entity, start_date=start_date, end_date=end_date)
     if period is None:
         period = AccountingPeriod(entity=entity, start_date=start_date, end_date=end_date, name=name)
@@ -109,4 +116,6 @@ def save_accounting_period(*, period: AccountingPeriod | None = None, start_date
             period.entity = entity
     period.full_clean()
     period.save()
+    audit_success(action="period_created" if before is None else "period_updated", record=period, user=user, source=source,
+                  metadata={"before": before, "after": snapshot(period, fields), "status": period.status})
     return period

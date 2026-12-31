@@ -44,7 +44,7 @@ If connected software lacks a required workflow, give the technical operator the
 
 ## Access and navigation
 
-Obtain the deployment URL and your individual staff login from the administrator. Open `/admin/` at that URL and sign in. The menus and actions visible to you depend on your Django staff status and model permissions. Ask the administrator to resolve missing access; do not borrow another person's login.
+Obtain the deployment URL and your individual staff login from the administrator. Open `/admin/` at that URL and sign in. Accounting access requires an active staff login in the Accounting Operator group, or an active superuser. Operators share the supported accounting workflows; record-state restrictions still apply. Ask the administrator to resolve missing access; do not borrow another person's login.
 
 The Accounting area contains these record lists when permission allows:
 
@@ -75,7 +75,7 @@ Apply these controls alongside your organization's approval and retention polici
 - Do not change an account's type or normal balance after use, or deactivate an account with history as routine housekeeping. Current reporting can omit inactive accounts, and reclassification can change historical results.
 - Preserve the business operation's identity on retries. An uncertain response is not authorization to submit a replacement transaction with a new identity.
 
-Human core API access currently has broader permissions than Admin. Ask the administrator to restrict deployment access to authorized accounting operators; absence of an Admin menu is not a dependable API authorization boundary. Entity metadata and audit reads are global, and entity fields do not provide supported multi-company isolation.
+Human core API and accounting Admin access use the same Accounting Operator rule. Ask the administrator to resolve access problems. Entity metadata and audit reads are global, and entity fields do not provide supported multi-company isolation.
 
 ## Set up the books
 
@@ -359,7 +359,7 @@ Use **Mark selected periods locked** only after final review and explicit organi
 | Account or counterparty not found | Verify deployment, exact code, activity and AR/AP mapping with the operator. | Existing approved mapping is confirmed or explicitly provisioned; no duplicate party. |
 | Header and line totals differ | Reconcile source document, header and line sum before submitting again. If already posted, investigate all linked records. | Source, document and journal totals agree through an approved correction. |
 | Payment exceeds outstanding | Review prior payments, credits and uncertain submissions. Do not split or relabel an overpayment to bypass validation. | Applied amount is supported; any excess is handled under an external approved plan. |
-| Authentication or permission failure | Ask the administrator to check staff/model access or integration client configuration, scope and signing. | Correct authorized access succeeds without shared credentials. |
+| Authentication or permission failure | Ask the administrator to check active staff status and Accounting Operator membership, or integration client configuration, scope and signing. | Correct authorized access succeeds without shared credentials. |
 | Timeout or repeated submission | Preserve the original operation identity and ask support to check its outcome before retrying. | One intended accounting result is traced; unchanged retry returns the original result. |
 | Wrong reconciliation match or completion failure | Compare signed amount, bank, dates, prior matches and operational balance; stop before adding compensating transactions. | Support resolves the discrepancy using a supported path; independent GL reconciliation remains valid. |
 | Report or drill-down disagrees | Check dates, basis, draft status, inactive accounts, reversal signs and report-specific limits. | A documented signed reconciliation explains every material difference. |
@@ -372,9 +372,9 @@ If any correction would affect a posted document or application, include both th
 2. Open the relevant event. Compare timestamp, action, record type/ID, source, user where present, and metadata with the transaction.
 3. Trace original, reversal, document, payment/application, and integration references as applicable. Retain those IDs with the source evidence.
 
-**Completion check:** The event supports the action performed and its accounting result. Domain audit logs are read-only in normal application use. Django Admin history is separate and does not replace them.
+**Completion check:** The event supports the action performed and its accounting result. Domain audit logs are read-only in normal application use. Audit API reads include the human user ID; integration events identify the verified client, while failed authentication records label unverified identities as claimed. Rejections do not indicate that an accounting change succeeded. Django Admin history is separate and does not replace them.
 
-Audit coverage is incomplete: account/period metadata changes and failed submissions are not comprehensively recorded. API-submitted actions may identify the client in metadata rather than a Django user. Audit records are global and are not database-level tamper-proof evidence. Keep external approval and exception records where application evidence is absent.
+Account/period metadata changes and rejected API/Admin writes are audited. Failure logging is best effort if audit storage is unavailable. API-submitted actions identify the client in metadata rather than a Django user. Audit records are global and are not database-level tamper-proof evidence; direct database and host configuration edits are not intercepted. Keep external approval and exception records where application evidence is absent.
 
 Sync event records can help trace source identity, payload, and response, but status alone is insufficient: a submission response can say `received` even though its journal posted. Verify journal IDs and ledger effects. There is no durable rejected-event queue, public operation-status lookup, or automated failure reprocessor.
 

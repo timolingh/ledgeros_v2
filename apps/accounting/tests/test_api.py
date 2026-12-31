@@ -14,7 +14,7 @@ from apps.accounting.services.entities import get_default_entity
 
 @pytest.fixture
 def api_client(db):
-    user = get_user_model().objects.create_user(username="tester", password="password")
+    user = get_user_model().objects.create_superuser(email="test@example.net", username="tester", password="password")
     client = APIClient()
     client.force_authenticate(user=user)
     return client

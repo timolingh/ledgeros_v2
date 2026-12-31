@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from apps.accounting.permissions import AccountingAdminMixin, is_accounting_operator
+
 from django import forms
 from django.contrib import admin
 from django.core.exceptions import ValidationError
@@ -18,7 +20,7 @@ from apps.accounting.services.writes import save_account, save_accounting_period
 
 
 @admin.register(Account)
-class AccountAdmin(admin.ModelAdmin):
+class AccountAdmin(AccountingAdminMixin, admin.ModelAdmin):
     exclude = ["entity"]
     list_display = ["account_code", "name", "type", "normal_balance", "posted_balance", "is_active"]
     list_filter = ["type", "normal_balance", "is_active"]
@@ -32,6 +34,7 @@ class AccountAdmin(admin.ModelAdmin):
     def save_model(self, request, obj, form, change):
         save_account(
             account=obj,
+            user=request.user, source="admin",
             entity=obj.entity if obj.entity_id else get_default_entity(),
             account_code=obj.account_code,
             name=obj.name,
@@ -54,7 +57,7 @@ class BankAccountAdminForm(forms.ModelForm):
 
 
 @admin.register(BankAccount)
-class BankAccountAdmin(admin.ModelAdmin):
+class BankAccountAdmin(AccountingAdminMixin, admin.ModelAdmin):
     form = BankAccountAdminForm
     exclude = ["entity"]
     list_display = ["name", "bank_name", "account_number", "ledger_account", "status", "current_balance"]
@@ -86,7 +89,7 @@ class BankAccountAdmin(admin.ModelAdmin):
 
 
 @admin.register(BankTransaction)
-class BankTransactionAdmin(admin.ModelAdmin):
+class BankTransactionAdmin(AccountingAdminMixin, admin.ModelAdmin):
     list_display = ["bank_account", "transaction_date", "transaction_type", "amount", "source_type", "source_id"]
     list_filter = ["transaction_type", "transaction_date", "bank_account"]
     search_fields = ["memo", "source_type"]
@@ -103,7 +106,7 @@ class BankTransactionAdmin(admin.ModelAdmin):
 
 
 @admin.register(BankStatementLine)
-class BankStatementLineAdmin(admin.ModelAdmin):
+class BankStatementLineAdmin(AccountingAdminMixin, admin.ModelAdmin):
     list_display = ["bank_account", "statement_date", "amount", "statement_reference"]
     list_filter = ["statement_date", "bank_account"]
     search_fields = ["description", "statement_reference"]
@@ -120,7 +123,7 @@ class BankStatementLineAdmin(admin.ModelAdmin):
 
 
 @admin.register(BankReconciliation)
-class BankReconciliationAdmin(admin.ModelAdmin):
+class BankReconciliationAdmin(AccountingAdminMixin, admin.ModelAdmin):
     list_display = ["bank_account", "start_date", "end_date", "status", "statement_ending_balance", "cleared_balance"]
     list_filter = ["status", "bank_account"]
     readonly_fields = ["entity", "bank_account", "start_date", "end_date", "status", "statement_ending_balance", "cleared_balance", "created_at", "updated_at"]
@@ -136,7 +139,7 @@ class BankReconciliationAdmin(admin.ModelAdmin):
 
 
 @admin.register(BankReconciliationMatch)
-class BankReconciliationMatchAdmin(admin.ModelAdmin):
+class BankReconciliationMatchAdmin(AccountingAdminMixin, admin.ModelAdmin):
     list_display = ["reconciliation", "statement_line", "bank_transaction", "matched_amount"]
     readonly_fields = ["reconciliation", "statement_line", "bank_transaction", "matched_amount", "created_at"]
 
@@ -151,7 +154,7 @@ class BankReconciliationMatchAdmin(admin.ModelAdmin):
 
 
 @admin.register(ReportView)
-class ReportViewAdmin(admin.ModelAdmin):
+class ReportViewAdmin(AccountingAdminMixin, admin.ModelAdmin):
     exclude = ["entity", "created_by"]
     list_display = ["name", "report_type", "basis", "as_of_date", "start_date", "end_date"]
     list_filter = ["report_type", "basis"]
@@ -175,7 +178,7 @@ class ReportViewAdmin(admin.ModelAdmin):
 
 
 @admin.register(TaxCode)
-class TaxCodeAdmin(admin.ModelAdmin):
+class TaxCodeAdmin(AccountingAdminMixin, admin.ModelAdmin):
     exclude = ["entity"]
     list_display = ["code", "name", "jurisdiction", "rate", "liability_account", "is_active"]
     list_filter = ["jurisdiction", "is_active"]
@@ -197,7 +200,7 @@ class TaxCodeAdmin(admin.ModelAdmin):
 
 
 @admin.register(SyncEventRecord)
-class SyncEventRecordAdmin(admin.ModelAdmin):
+class SyncEventRecordAdmin(AccountingAdminMixin, admin.ModelAdmin):
     list_display = ["source_system", "domain_event_type", "external_id", "source_object_type", "source_object_id", "status"]
     list_filter = ["source_system", "domain_event_type", "status"]
     search_fields = ["external_id", "source_object_type", "source_object_id"]
@@ -253,20 +256,20 @@ class JournalLineInline(admin.TabularInline):
         return []
 
     def has_add_permission(self, request, obj=None):
-        return obj is None or obj.status == JournalEntry.Status.DRAFT
+        return is_accounting_operator(request.user) and (obj is None or obj.status == JournalEntry.Status.DRAFT)
 
     def has_change_permission(self, request, obj=None):
-        return obj is None or obj.status == JournalEntry.Status.DRAFT
+        return is_accounting_operator(request.user) and (obj is None or obj.status == JournalEntry.Status.DRAFT)
 
     def has_delete_permission(self, request, obj=None):
-        return obj is not None and obj.status == JournalEntry.Status.DRAFT
+        return is_accounting_operator(request.user) and obj is not None and obj.status == JournalEntry.Status.DRAFT
 
     def has_view_permission(self, request, obj=None):
-        return obj is not None
+        return is_accounting_operator(request.user) and obj is not None
 
 
 @admin.register(JournalEntry)
-class JournalEntryAdmin(admin.ModelAdmin):
+class JournalEntryAdmin(AccountingAdminMixin, admin.ModelAdmin):
     exclude = ["entity"]
     list_display = ["id", "date", "description", "status", "source", "period"]
     list_filter = ["status", "source", "date"]
@@ -358,7 +361,7 @@ class JournalEntryAdmin(admin.ModelAdmin):
 
 
 @admin.register(AccountingPeriod)
-class AccountingPeriodAdmin(admin.ModelAdmin):
+class AccountingPeriodAdmin(AccountingAdminMixin, admin.ModelAdmin):
     exclude = ["entity"]
     list_display = ["id", "name", "start_date", "end_date", "status"]
     list_filter = ["status"]
@@ -390,6 +393,7 @@ class AccountingPeriodAdmin(admin.ModelAdmin):
 
         save_accounting_period(
             period=obj,
+            user=request.user, source="admin",
             entity=obj.entity if obj.entity_id else get_default_entity(),
             start_date=obj.start_date,
             end_date=obj.end_date,
@@ -413,7 +417,7 @@ class AccountingPeriodAdmin(admin.ModelAdmin):
 
 
 @admin.register(AuditLog)
-class AuditLogAdmin(admin.ModelAdmin):
+class AuditLogAdmin(AccountingAdminMixin, admin.ModelAdmin):
     list_display = ["timestamp", "action", "record_type", "record_id", "source", "user"]
     list_filter = ["action", "record_type", "source"]
     search_fields = ["record_type", "record_id", "action"]
@@ -427,3 +431,6 @@ class AuditLogAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+# Keep Django's auth administration and add transactional domain audit evidence.
+from apps.accounting import admin_access  # noqa: E402,F401
