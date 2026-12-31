@@ -90,6 +90,7 @@ def create_draft_journal_entry(*, entry_date: date, description: str, lines: Ite
 
 @transaction.atomic
 def update_draft_journal_entry(*, entry: JournalEntry, entry_date: date | None = None, description: str | None = None, lines: Iterable[JournalLineInput] | None = None, user=None, source: str = "manual", audit_action: str = "journal_entry_updated") -> JournalEntry:
+    entry = JournalEntry.objects.select_for_update().get(pk=entry.pk)
     entry.assert_mutable()
     before = {"date": str(entry.date), "description": entry.description, "line_count": entry.lines.count()}
     update_fields = ["updated_at"]
@@ -128,8 +129,27 @@ def post_journal_entry(*, entry: JournalEntry, user=None, source: str | None = N
     if entry.status != JournalEntry.Status.DRAFT:
         raise ValidationError("Only draft journal entries can be posted.")
     validate_journal_entry_status_transition(original_status=entry.status, desired_status=JournalEntry.Status.POSTED)
-    period = resolve_period_for_posting(entry.entity, entry.date)
+    # Lock the mutable posting facts until the status and audit commit together.
+    # Period/account writers take these same locks before checking posted history.
+    period = AccountingPeriod.objects.select_for_update().filter(
+        entity_id=entry.entity_id, start_date__lte=entry.date, end_date__gte=entry.date
+    ).order_by("pk").first()
+    if period is None:
+        raise ValidationError("No accounting period exists for the journal entry date.")
     period.assert_posting_allowed()
+    if period.status != AccountingPeriod.Status.OPEN:
+        raise ValidationError("Only open accounting periods accept postings.")
+    lines = list(entry.lines.select_for_update().order_by("pk"))
+    accounts = {account.pk: account for account in Account.objects.select_for_update().filter(
+        pk__in=[line.account_id for line in lines]).order_by("pk")}
+    if len(lines) < 2:
+        raise ValidationError("A journal entry requires at least two lines.")
+    for line in lines:
+        account = accounts[line.account_id]
+        if line.side not in JournalLine.Side.values or not line.amount.is_finite() or line.amount <= 0:
+            raise ValidationError("Journal lines must have a valid side and positive amount.")
+        if account.entity_id != entry.entity_id or not account.is_active:
+            raise ValidationError("Journal lines require active accounts in the journal entity.")
     entry.period = period
     entry.assert_balanced()
     entry.status = JournalEntry.Status.POSTED

@@ -16,11 +16,36 @@ from apps.accounting.services.reporting import save_report_view, save_tax_code
 from apps.accounting.services.banking import save_bank_account
 from apps.accounting.services.entities import get_default_entity
 from apps.accounting.services.posting import JournalLineInput, assert_line_inputs_balanced, update_draft_journal_entry
-from apps.accounting.services.writes import save_account, save_accounting_period
+from apps.accounting.services.writes import save_account, save_accounting_period, validate_account_history, validate_period_history
+
+
+class AccountAdminForm(forms.ModelForm):
+    class Meta:
+        model = Account
+        exclude = ["entity"]
+
+    def clean(self):
+        data = super().clean()
+        if "type" in data and "normal_balance" in data:
+            validate_account_history(self.instance, type=data["type"], normal_balance=data["normal_balance"])
+        return data
+
+
+class AccountingPeriodAdminForm(forms.ModelForm):
+    class Meta:
+        model = AccountingPeriod
+        exclude = ["entity"]
+
+    def clean(self):
+        data = super().clean()
+        if "start_date" in data and "end_date" in data:
+            validate_period_history(self.instance, start_date=data["start_date"], end_date=data["end_date"], name=data.get("name", ""))
+        return data
 
 
 @admin.register(Account)
 class AccountAdmin(AccountingAdminMixin, admin.ModelAdmin):
+    form = AccountAdminForm
     exclude = ["entity"]
     list_display = ["account_code", "name", "type", "normal_balance", "posted_balance", "is_active"]
     list_filter = ["type", "normal_balance", "is_active"]
@@ -294,7 +319,7 @@ class JournalEntryAdmin(AccountingAdminMixin, admin.ModelAdmin):
 
     def save_model(self, request, obj, form, change):
         if change and obj.pk:
-            original = JournalEntry.objects.get(pk=obj.pk)
+            original = JournalEntry.objects.select_for_update().get(pk=obj.pk)
             if original.status != JournalEntry.Status.DRAFT:
                 return
             obj.status = original.status
@@ -362,6 +387,7 @@ class JournalEntryAdmin(AccountingAdminMixin, admin.ModelAdmin):
 
 @admin.register(AccountingPeriod)
 class AccountingPeriodAdmin(AccountingAdminMixin, admin.ModelAdmin):
+    form = AccountingPeriodAdminForm
     exclude = ["entity"]
     list_display = ["id", "name", "start_date", "end_date", "status"]
     list_filter = ["status"]

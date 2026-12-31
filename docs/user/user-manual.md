@@ -72,7 +72,7 @@ Apply these controls alongside your organization's approval and retention polici
 - Use positive amounts and explicit debit/credit sides for journal lines. Dates in API requests use `YYYY-MM-DD`; API money values use decimal strings such as `"125.00"`.
 - Correct posted facts through an investigated correction. Never force status fields, alter database records, or delete history to make balances agree.
 - Review old drafts again before posting. Posting does not currently recheck every account and line condition after draft creation.
-- Do not change an account's type or normal balance after use, or deactivate an account with history as routine housekeeping. Current reporting can omit inactive accounts, and reclassification can change historical results.
+- Account type and normal balance are protected after posting. Deactivation blocks new postings while retaining historical report balances; obtain approval before changing account availability.
 - Preserve the business operation's identity on retries. An uncertain response is not authorization to submit a replacement transaction with a new identity.
 
 Human core API and accounting Admin access use the same Accounting Operator rule. Ask the administrator to resolve access problems. Entity metadata and audit reads are global, and entity fields do not provide supported multi-company isolation.
@@ -103,7 +103,7 @@ Technical support can import a YAML chart using `import_coa`. The import immedia
 3. Save, then verify the dates and status `open` in the list.
 4. Confirm periods cover all intended opening and operating journal dates.
 
-Do not change period boundaries after posting activity. API editing does not fully protect historical period membership, even for locked records.
+Period edits must retain all assigned posted and reversed journals within the date range. Locked periods cannot be edited. Obtain approval for calendar changes and review affected drafts, which are validated again when posted.
 
 ### Map counterparties and bank accounts
 
@@ -300,7 +300,7 @@ Drafts are excluded. Posted entries and reversed originals remain included accor
 
 On the balance sheet, `difference` is assets less liabilities less equity after derived earnings. Investigate a nonzero difference. The output's “Current period earnings” is cumulative revenue less expense through the as-of date, without a fiscal-year boundary. Do not interpret that label as current-year income or post a closing entry solely because the system derives earnings.
 
-The account list's posted balance is all-time; it will not necessarily equal a period report. Inactive accounts may be omitted from trial balance and balance sheet. Keep accounts with history active and investigate any already-inactive accounts with support. Do not add a balancing plug to conceal an omission.
+The account list's posted balance is all-time; it will not necessarily equal a period report. Inactive accounts remain in trial balance and balance sheet with their historical amounts. Deactivation prevents new postings, including drafts created before deactivation. Investigate unexplained differences; do not add a balancing plug.
 
 Saved-view accrual drill-down totals currently add unsigned amounts. Recalculate signed detail: revenue credits less debits, expense/asset debits less credits, and liability/equity credits less debits. A 100 sale plus its reversal can display detail total 200 while net revenue is zero. Synthetic earnings has no single real account drill-down; bridge it to cumulative revenue and expense records.
 
@@ -337,7 +337,7 @@ The tax summary repeats the linked account's current balance for each active cod
 2. Reconcile AR/AP schedules, applications and credits to control accounts; review direct journals and document reversals separately.
 3. Complete independent bank-to-GL reconciliation and investigate operational/GL differences.
 4. Review tax workpapers, accruals, deferrals, and adjusting journals; post approved adjustments into the open period.
-5. Obtain the as-of trial balance, balance sheet, P&L, and period summary. Verify balanced journal activity and balance-sheet difference; resolve missing inactive accounts and signed-detail discrepancies. Retain dates, basis, output, exceptions, and approvals.
+5. Obtain the as-of trial balance, balance sheet, P&L, and period summary. Verify balanced journal activity and balance-sheet difference; resolve unexplained balances and signed-detail discrepancies. Retain dates, basis, output, exceptions, and approvals.
 6. In **Accounting periods**, select the intended period, choose **Mark selected periods closed**, and select **Go**.
 7. Reopen the period record to verify `closed` and close timestamp. Review the period status audit event. Check other periods were unaffected.
 

@@ -367,7 +367,7 @@ def generate_report_drilldown(
     end_date: date | None = None,
 ) -> dict[str, Any]:
     entity = entity or get_default_entity()
-    account = Account.objects.get(entity=entity, account_code=account_code, is_active=True)
+    account = Account.objects.get(entity=entity, account_code=account_code)
 
     if report_type == ReportView.ReportType.BALANCE_SHEET:
         if as_of is None:
