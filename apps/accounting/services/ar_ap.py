@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Sum
 from django.utils import timezone
 
 from apps.accounting.models import (
@@ -211,6 +212,37 @@ def post_bill(*, bill: Bill, user: User | None = None, source: str = "manual") -
     return entry
 
 
+def _validate_payment_application(*, payment, document, source_type, applied_amount):
+    """Validate persisted records while the caller holds target and payment locks."""
+    if (not applied_amount.is_finite() or applied_amount <= 0 or applied_amount > Decimal("999999999999.99")
+            or applied_amount != applied_amount.quantize(Decimal("0.01"))):
+        raise ValidationError("Applied amount must be finite, positive, and in whole cents.")
+    if document.status not in {"posted", "partially_paid"}:
+        raise ValidationError("Only posted, outstanding documents can receive payments.")
+    if (document.entity_id != get_default_entity().pk or payment.entity_id != document.entity_id
+            or payment.source_type != source_type or payment.source_id != document.pk):
+        raise ValidationError("Payment must match the document source type, ID, and entity.")
+    if payment.is_credit_adjustment:
+        raise ValidationError("Credit adjustments cannot be applied as cash payments.")
+    used = payment.applications.aggregate(total=Sum("applied_amount"))["total"] or Decimal("0.00")
+    outstanding = document.outstanding_balance()
+    if (not payment.amount.is_finite() or not used.is_finite() or used < 0
+            or applied_amount > payment.amount - used):
+        raise ValidationError("Applied amount cannot exceed the unused payment amount.")
+    if not outstanding.is_finite() or applied_amount > outstanding:
+        raise ValidationError("Applied amount cannot exceed the document outstanding balance.")
+    party = document.customer if source_type == Payment.SourceType.INVOICE else document.vendor
+    control = party.default_ar_account if source_type == Payment.SourceType.INVOICE else party.default_ap_account
+    if party.entity_id != document.entity_id or control is None:
+        raise ValidationError("Document requires a same-entity counterparty and AR/AP mapping.")
+    if any(account.entity_id != document.entity_id or not account.is_active
+           for account in (payment.account, control)):
+        raise ValidationError("Funding and AR/AP accounts must be active and belong to the document entity.")
+    if payment.account_id == control.pk:
+        raise ValidationError("Funding account must differ from the document AR/AP account.")
+    return control
+
+
 @transaction.atomic
 def apply_payment_to_invoice(
     *, payment: Payment, invoice: Invoice, applied_amount: Decimal, user: User | None = None, source: str = "manual"
@@ -222,19 +254,16 @@ def apply_payment_to_invoice(
     Updates invoice status based on remaining balance.
     Returns the PaymentApplication and the journal entry.
     """
-    if payment.source_type != Payment.SourceType.INVOICE:
-        raise ValidationError("Payment must be for an invoice source type.")
-
-    if applied_amount <= Decimal("0.00"):
-        raise ValidationError("Applied amount must be positive.")
-
-    if applied_amount > payment.amount:
-        raise ValidationError(f"Applied amount cannot exceed payment amount of {payment.amount}.")
-
-    # Get AR account from customer
-    ar_account = invoice.customer.default_ar_account
-    if not ar_account:
-        raise ValidationError(f"Customer {invoice.customer.customer_code} has no default AR account configured.")
+    # Target first matches the existing API bill settlement lock order.
+    caller_invoice = invoice
+    try:
+        invoice = Invoice.objects.select_for_update().get(pk=invoice.pk)
+        payment = Payment.objects.select_for_update().get(pk=payment.pk)
+    except (Invoice.DoesNotExist, Payment.DoesNotExist) as exc:
+        raise ValidationError("Save the document and payment before applying it.") from exc
+    ar_account = _validate_payment_application(
+        payment=payment, document=invoice, source_type=Payment.SourceType.INVOICE, applied_amount=applied_amount,
+    )
 
     # Create journal entry: Debit cash/bank, Credit AR
     entry = create_and_post_journal_entry(
@@ -263,6 +292,7 @@ def apply_payment_to_invoice(
         payment=payment,
         invoice=invoice,
         applied_amount=applied_amount,
+        journal_entry=entry,
     )
 
     # Update invoice status based on remaining balance
@@ -286,6 +316,7 @@ def apply_payment_to_invoice(
         },
     )
 
+    caller_invoice.refresh_from_db()
     return app, entry
 
 
@@ -300,28 +331,15 @@ def apply_payment_to_bill(
     Updates bill status based on remaining balance.
     Returns the PaymentApplication and the journal entry.
     """
-    bill = Bill.objects.select_for_update().get(pk=bill.pk)
-    if bill.status not in {Bill.Status.POSTED, Bill.Status.PARTIALLY_PAID}:
-        raise ValidationError("Only posted, outstanding bills can receive payments.")
-    if applied_amount > bill.outstanding_balance():
-        raise ValidationError("Payment cannot exceed the bill outstanding balance.")
-    if payment.entity_id != bill.entity_id or payment.source_id != bill.pk:
-        raise ValidationError("Payment must belong to the same bill and entity.")
-    if payment.account.entity_id != bill.entity_id or not payment.account.is_active:
-        raise ValidationError("Funding account must be active and belong to the bill entity.")
-    if payment.source_type != Payment.SourceType.BILL:
-        raise ValidationError("Payment must be for a bill source type.")
-
-    if applied_amount <= Decimal("0.00"):
-        raise ValidationError("Applied amount must be positive.")
-
-    if applied_amount > payment.amount:
-        raise ValidationError(f"Applied amount cannot exceed payment amount of {payment.amount}.")
-
-    # Get AP account from vendor
-    ap_account = bill.vendor.default_ap_account
-    if not ap_account:
-        raise ValidationError(f"Vendor {bill.vendor.vendor_code} has no default AP account configured.")
+    caller_bill = bill
+    try:
+        bill = Bill.objects.select_for_update().get(pk=bill.pk)
+        payment = Payment.objects.select_for_update().get(pk=payment.pk)
+    except (Bill.DoesNotExist, Payment.DoesNotExist) as exc:
+        raise ValidationError("Save the document and payment before applying it.") from exc
+    ap_account = _validate_payment_application(
+        payment=payment, document=bill, source_type=Payment.SourceType.BILL, applied_amount=applied_amount,
+    )
 
     # Create journal entry: Debit AP, Credit cash/bank
     if existing_entry is not None:
@@ -387,6 +405,7 @@ def apply_payment_to_bill(
         },
     )
 
+    caller_bill.refresh_from_db()
     return app, entry
 
 

@@ -203,7 +203,7 @@ API and shared posting services require the document total to equal its positive
 
 A 100 bill paid by credit card records Dr AP 100 / Cr card liability 100 and leaves Cash unchanged. LedgerOS does not charge the card.
 
-Shared services do not fully prevent reuse of a payment or application to an ineligible target. Independently verify that each payment is applied once for the intended amount and document. Never treat service acceptance as evidence that duplicate application is impossible.
+Shared services require an eligible posted or partially paid target and a payment matching its document, source type, and entity. Each application must fit both the document outstanding balance and the payment’s unused funds. Partial applications are supported: a payment of 60 can be applied as 20 plus 40, but cannot be applied twice for 60. Concurrent payment applications enforce the same limits. New applications retain their settlement journal link. Historical records are not repaired automatically, and reversing a journal does not release payment funds or repair the document balance; investigate those cases with technical support.
 
 For bills, the connected client can request current settlement status for its external references. Review total, amount paid, amount credited, outstanding, and derived payment status. Outstanding equals header total less all applications. `needs_review` can indicate a negative balance or reversed/nonposted linked settlement journal. Older unlinked applications need separate investigation. A missing result may mean wrong client/reference; it does not prove the bill was never posted. This lookup is not an as-of aging report.
 
