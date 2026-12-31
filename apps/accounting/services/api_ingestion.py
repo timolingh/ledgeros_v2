@@ -962,10 +962,10 @@ def submit_credit_event(*, client_id: str, idempotency_key: str, nonce: str, pay
     def create_response():
         if source_type == Payment.SourceType.INVOICE:
             invoice = _find_invoice_by_reference(entity=entity, client_id=client_id, external_invoice_number=source_reference)
-            credit, journal_entry = issue_customer_credit(invoice=invoice, amount=amount, reason=reason, source="api")
+            credit, journal_entry = issue_customer_credit(invoice=invoice, amount=amount, credit_date=payload["credit_date"], reason=reason, source="api")
         else:
             bill = _find_bill_by_reference(entity=entity, client_id=client_id, external_bill_number=source_reference)
-            credit, journal_entry = issue_vendor_credit(bill=bill, amount=amount, reason=reason, source="api")
+            credit, journal_entry = issue_vendor_credit(bill=bill, amount=amount, credit_date=payload["credit_date"], reason=reason, source="api")
         response_payload = _build_credit_payload(credit=credit, journal_entry=journal_entry, client_id=client_id, event_label=event_type)
         return 201, response_payload, "CreditMemo", credit.id, journal_entry.id
 

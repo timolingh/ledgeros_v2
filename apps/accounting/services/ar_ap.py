@@ -1,13 +1,13 @@
 """AR/AP service layer for invoice, bill, payment, and credit operations."""
 from __future__ import annotations
 
+from datetime import date
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Sum
-from django.utils import timezone
 
 from apps.accounting.models import (
     Account,
@@ -409,9 +409,47 @@ def apply_payment_to_bill(
     return app, entry
 
 
+def _validate_credit(*, document, amount, credit_date):
+    """Validate a locked target and preserve the existing first-line allocation."""
+    if (not amount.is_finite() or amount <= 0 or amount > Decimal("999999999999.99")
+            or amount != amount.quantize(Decimal("0.01"))):
+        raise ValidationError("Credit amount must be finite, positive, and in whole cents.")
+    if type(credit_date) is not date:
+        raise ValidationError("An explicit credit accounting date is required.")
+    if document.status not in {"posted", "partially_paid"}:
+        raise ValidationError("Only posted, outstanding documents can receive credits.")
+    outstanding = document.outstanding_balance()
+    if not outstanding.is_finite() or amount > outstanding:
+        raise ValidationError("Credit cannot exceed the document outstanding balance.")
+    if isinstance(document, Invoice):
+        party = Customer.objects.select_for_update().get(pk=document.customer_id)
+        control_id = party.default_ar_account_id
+    else:
+        party = Vendor.objects.select_for_update().get(pk=document.vendor_id)
+        control_id = party.default_ap_account_id
+    if document.entity_id != get_default_entity().pk or party.entity_id != document.entity_id:
+        raise ValidationError("Document and counterparty must belong to the default entity.")
+    first_line = document.lines.select_for_update().order_by("pk").first()
+    if first_line is None or control_id is None:
+        raise ValidationError("Credit requires a source line and a configured AR/AP account.")
+    # Follow posting's period-before-accounts lock order.
+    period = AccountingPeriod.objects.select_for_update().filter(
+        entity_id=document.entity_id, start_date__lte=credit_date, end_date__gte=credit_date,
+    ).order_by("pk").first()
+    if period is None or period.status != AccountingPeriod.Status.OPEN:
+        raise ValidationError("Credit date must belong to an open accounting period.")
+    accounts = {account.pk: account for account in Account.objects.select_for_update().filter(
+        pk__in={control_id, first_line.account_id},
+    ).order_by("pk")}
+    if any(account.entity_id != document.entity_id or not account.is_active for account in accounts.values()):
+        raise ValidationError("Credit requires active, same-entity source and AR/AP accounts.")
+    first_line.account = accounts[first_line.account_id]
+    return accounts[control_id], first_line
+
+
 @transaction.atomic
 def issue_customer_credit(
-    *, invoice: Invoice, amount: Decimal, reason: str = "", user: User | None = None, source: str = "manual"
+    *, invoice: Invoice, amount: Decimal, credit_date: date, reason: str = "", user: User | None = None, source: str = "manual"
 ) -> tuple[CreditMemo, JournalEntry]:
     """
     Issue a credit memo to a customer.
@@ -420,12 +458,12 @@ def issue_customer_credit(
     Creates a payment application to reduce outstanding balance.
     Returns the CreditMemo and the journal entry.
     """
-    if amount <= Decimal("0.00"):
-        raise ValidationError("Credit amount must be positive.")
-
-    ar_account = invoice.customer.default_ar_account
-    if not ar_account:
-        raise ValidationError(f"Customer {invoice.customer.customer_code} has no default AR account configured.")
+    caller_invoice = invoice
+    try:
+        invoice = Invoice.objects.select_for_update().get(pk=invoice.pk)
+    except Invoice.DoesNotExist as exc:
+        raise ValidationError("Save the document before issuing credit.") from exc
+    ar_account, revenue_line = _validate_credit(document=invoice, amount=amount, credit_date=credit_date)
 
     # Create credit memo
     credit = CreditMemo.objects.create(
@@ -433,16 +471,12 @@ def issue_customer_credit(
         type=CreditMemo.Type.CUSTOMER,
         customer=invoice.customer,
         amount=amount,
-        memo_date=timezone.now().date(),
+        memo_date=credit_date,
         reason=reason,
     )
 
     # Create journal entry: Debit Revenue (reduce income), Credit AR (reduce receivable)
     # For simplicity, we debit the first revenue account from the invoice
-    revenue_line = invoice.lines.first()
-    if not revenue_line:
-        raise ValidationError("Invoice must have at least one line to issue credit.")
-
     entry = create_and_post_journal_entry(
         entry_date=credit.memo_date,
         description=f"Customer credit memo for {invoice.customer.name}",
@@ -464,7 +498,6 @@ def issue_customer_credit(
         source=source,
     )
 
-    # Create a "payment" record for the credit (source_id points to credit memo)
     # We use a synthetic payment to apply the credit to the invoice
     credit_payment = Payment.objects.create(
         entity=invoice.entity,
@@ -481,13 +514,12 @@ def issue_customer_credit(
         payment=credit_payment,
         invoice=invoice,
         applied_amount=amount,
+        journal_entry=entry,
     )
 
-    # Update invoice status if fully credited
     remaining = invoice.outstanding_balance()
-    if remaining <= Decimal("0.00"):
-        invoice.status = Invoice.Status.PAID
-        invoice.save(update_fields=["status", "updated_at"])
+    invoice.status = Invoice.Status.PAID if remaining == 0 else Invoice.Status.PARTIALLY_PAID
+    invoice.save(update_fields=["status", "updated_at"])
 
     audit_success(
         action="customer_credit_issued",
@@ -502,12 +534,13 @@ def issue_customer_credit(
         },
     )
 
+    caller_invoice.refresh_from_db()
     return credit, entry
 
 
 @transaction.atomic
 def issue_vendor_credit(
-    *, bill: Bill, amount: Decimal, reason: str = "", user: User | None = None, source: str = "manual"
+    *, bill: Bill, amount: Decimal, credit_date: date, reason: str = "", user: User | None = None, source: str = "manual"
 ) -> tuple[CreditMemo, JournalEntry]:
     """
     Issue a credit memo to a vendor.
@@ -516,12 +549,12 @@ def issue_vendor_credit(
     Creates a payment application to reduce outstanding balance.
     Returns the CreditMemo and the journal entry.
     """
-    if amount <= Decimal("0.00"):
-        raise ValidationError("Credit amount must be positive.")
-
-    ap_account = bill.vendor.default_ap_account
-    if not ap_account:
-        raise ValidationError(f"Vendor {bill.vendor.vendor_code} has no default AP account configured.")
+    caller_bill = bill
+    try:
+        bill = Bill.objects.select_for_update().get(pk=bill.pk)
+    except Bill.DoesNotExist as exc:
+        raise ValidationError("Save the document before issuing credit.") from exc
+    ap_account, expense_line = _validate_credit(document=bill, amount=amount, credit_date=credit_date)
 
     # Create credit memo
     credit = CreditMemo.objects.create(
@@ -529,16 +562,12 @@ def issue_vendor_credit(
         type=CreditMemo.Type.VENDOR,
         vendor=bill.vendor,
         amount=amount,
-        memo_date=timezone.now().date(),
+        memo_date=credit_date,
         reason=reason,
     )
 
     # Create journal entry: Debit AP (reduce payable), Credit Expense (reduce cost)
     # For simplicity, we credit the first expense account from the bill
-    expense_line = bill.lines.first()
-    if not expense_line:
-        raise ValidationError("Bill must have at least one line to issue credit.")
-
     entry = create_and_post_journal_entry(
         entry_date=credit.memo_date,
         description=f"Vendor credit memo for {bill.vendor.name}",
@@ -560,7 +589,6 @@ def issue_vendor_credit(
         source=source,
     )
 
-    # Create a "payment" record for the credit (source_id points to credit memo)
     # We use a synthetic payment to apply the credit to the bill
     credit_payment = Payment.objects.create(
         entity=bill.entity,
@@ -580,11 +608,9 @@ def issue_vendor_credit(
         journal_entry=entry,
     )
 
-    # Update bill status if fully credited
     remaining = bill.outstanding_balance()
-    if remaining <= Decimal("0.00"):
-        bill.status = Bill.Status.PAID
-        bill.save(update_fields=["status", "updated_at"])
+    bill.status = Bill.Status.PAID if remaining == 0 else Bill.Status.PARTIALLY_PAID
+    bill.save(update_fields=["status", "updated_at"])
 
     audit_success(
         action="vendor_credit_issued",
@@ -599,4 +625,5 @@ def issue_vendor_credit(
         },
     )
 
+    caller_bill.refresh_from_db()
     return credit, entry

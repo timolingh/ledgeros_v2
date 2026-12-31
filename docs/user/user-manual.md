@@ -227,11 +227,11 @@ Before recording a payment for a historical bill, determine whether its settleme
 
 Use connected software or technical support, with explicit accountant review of the following limitations before submission.
 
-1. Confirm the original document is eligible, identify its current outstanding, and approve a positive credit no greater than that outstanding. Current services do not reliably enforce these conditions.
+1. Confirm the original document is posted or partially paid and approve a positive credit no greater than its current outstanding. Services enforce these limits under lock. An excess credit is rejected in full; it is not reduced or stored as unapplied credit. Fully paid, draft and voided documents cannot receive credits through this workflow.
 2. Inspect the first source line's account. A customer credit debits that account and credits AR; a vendor credit debits AP and credits that first bill line account. No proportional or selected-line allocation is available.
 3. Confirm that this allocation is appropriate. For mixed accounts or an unsuitable first line, stop and obtain an approved correction plan.
-4. Verify the actual posting date with support. The API requires `credit_date` but currently ignores it and posts using the server's current date. Do not use it for a required backdated credit.
-5. After any approved submission, verify CreditMemo and journal IDs, actual date, accounts, application, and outstanding. Independently check partial-credit status; it can be inconsistent. A full credit is labeled `paid`, with no distinct credited status.
+4. Supply the intended `credit_date`. The memo, synthetic payment and journal use this date, which must be in an open period. Historical dates are supported when their period is open. Closed, locked or missing periods reject the entire credit. Technical operators calling credit services directly must also pass an explicit date.
+5. After submission, verify CreditMemo and journal IDs, requested date, accounts, linked application, and outstanding. Partial settlement is labeled `partially_paid`; full settlement is labeled `paid`, with no distinct credited status.
 
 **Completion check:** The credit reduces both the correct control balance and document outstanding by the approved amount, with no unintended cash effect or negative outstanding.
 
