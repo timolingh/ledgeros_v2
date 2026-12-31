@@ -839,7 +839,7 @@ def test_existing_card_event_links_once_without_reposting(api_ingestion_ready, s
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("problem", ["amount", "funding", "owner", "reversed"])
+@pytest.mark.parametrize("problem", ["amount", "funding", "owner", "reversed", "review", "event_owner"])
 def test_link_existing_event_rejects_mismatches_without_posting(api_ingestion_ready, settlement_bill, problem):
     from django.core.exceptions import ValidationError
     from apps.accounting.services.api_ingestion import submit_sync_event, submit_payment_event
@@ -858,6 +858,10 @@ def test_link_existing_event_rejects_mismatches_without_posting(api_ingestion_re
         payload["funding_account_code"] = "1000"
     elif problem == "owner":
         ApiRequestRecord.objects.filter(domain_object_type="SyncEventRecord").update(client_id="someone_else")
+    elif problem == "review":
+        SyncEventRecord.objects.filter(pk=old["sync_event"]["id"]).update(requires_review=True)
+    elif problem == "event_owner":
+        SyncEventRecord.objects.filter(pk=old["sync_event"]["id"]).update(owner_client_id="someone_else")
     elif problem == "reversed":
         reverse_journal_entry(entry=JournalEntry.objects.get(pk=old["journal_entry"]["id"]), reversal_date=date(2026, 5, 3), description="Correction")
     before = JournalEntry.objects.count()

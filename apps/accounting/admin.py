@@ -226,10 +226,10 @@ class TaxCodeAdmin(AccountingAdminMixin, admin.ModelAdmin):
 
 @admin.register(SyncEventRecord)
 class SyncEventRecordAdmin(AccountingAdminMixin, admin.ModelAdmin):
-    list_display = ["source_system", "domain_event_type", "external_id", "source_object_type", "source_object_id", "status"]
-    list_filter = ["source_system", "domain_event_type", "status"]
+    list_display = ["source_system", "domain_event_type", "external_id", "owner_client_id", "status", "requires_review"]
+    list_filter = ["source_system", "domain_event_type", "status", "requires_review"]
     search_fields = ["external_id", "source_object_type", "source_object_id"]
-    readonly_fields = ["entity", "source_system", "domain_event_type", "external_id", "source_object_type", "source_object_id", "idempotency_key", "request_hash", "occurred_at", "payload", "response_payload", "status", "last_error", "created_at", "updated_at"]
+    readonly_fields = ["entity", "source_system", "domain_event_type", "external_id", "owner_client_id", "requires_review", "journal_entry", "response_status_code", "source_object_type", "source_object_id", "idempotency_key", "request_hash", "occurred_at", "payload", "response_payload", "status", "last_error", "created_at", "updated_at"]
 
     def has_add_permission(self, request):
         return False

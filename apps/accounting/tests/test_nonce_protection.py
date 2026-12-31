@@ -198,8 +198,8 @@ def test_migration_preserves_recent_nonces_and_request_history():
     from django.db import connection
     from django.db.migrations.executor import MigrationExecutor
     old = [('accounting', '0012_bill_supplier_invoice_number')]
-    new = [('accounting', '0013_api_request_nonce')]
     executor = MigrationExecutor(connection)
+    latest = executor.loader.graph.leaf_nodes()
     executor.migrate(old)
     try:
         apps = executor.loader.project_state(old).apps
@@ -209,7 +209,7 @@ def test_migration_preserves_recent_nonces_and_request_history():
         expired = Request.objects.create(entity=entity, client_id='client', event_type='test', idempotency_key='expired', nonce='expired', request_hash='b' * 64)
         Request.objects.filter(pk=expired.pk).update(created_at=timezone.now() - timedelta(hours=1))
     finally:
-        MigrationExecutor(connection).migrate(new)
+        MigrationExecutor(connection).migrate(latest)
     assert ApiRequestRecord.objects.filter(pk__in=[recent.pk, expired.pk]).count() == 2
     assert list(ApiRequestNonce.objects.values_list('nonce', flat=True)) == ['recent']
     assert ApiRequestNonce.objects.get().expires_at == recent.created_at + timedelta(minutes=15)

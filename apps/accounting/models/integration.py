@@ -60,6 +60,12 @@ class SyncEventRecord(models.Model):
     source_system = models.CharField(max_length=128)
     domain_event_type = models.CharField(max_length=128)
     external_id = models.CharField(max_length=255)
+    owner_client_id = models.CharField(max_length=128, blank=True, default="")
+    requires_review = models.BooleanField(default=True)
+    response_status_code = models.PositiveSmallIntegerField(null=True, blank=True)
+    journal_entry = models.ForeignKey(
+        "JournalEntry", on_delete=models.PROTECT, null=True, blank=True, related_name="sync_events"
+    )
     source_object_type = models.CharField(max_length=128)
     source_object_id = models.CharField(max_length=128)
     idempotency_key = models.CharField(max_length=255)
@@ -75,10 +81,6 @@ class SyncEventRecord(models.Model):
     class Meta:
         ordering = ["-created_at", "-id"]
         constraints = [
-            models.UniqueConstraint(
-                fields=["entity", "source_system", "domain_event_type", "idempotency_key"],
-                name="unique_sync_event_idempotency_per_source_event",
-            ),
             models.UniqueConstraint(
                 fields=["entity", "source_system", "domain_event_type", "external_id"],
                 name="unique_sync_event_external_id_per_source_event",
