@@ -328,3 +328,141 @@ def test_candidate_for_current_installation_preserves_credentials(installed):
     assert (candidate / "runtime.env").read_bytes() == (installed / "ops/runtime.env").read_bytes()
     assert stat.S_IMODE(candidate.stat().st_mode) == 0o700
     assert stat.S_IMODE((candidate / "runtime.env").stat().st_mode) == 0o600
+
+
+def operator_shell(ops, commands, env=None):
+    return subprocess.run(['bash', '-c', commands], cwd=ops, env=env,
+                          capture_output=True, text=True)
+
+
+def configure_operator(ops, **values):
+    path = ops / 'operator-site.env'
+    content = path.read_text()
+    for key, value in values.items():
+        import re
+        content = re.sub(rf'^{key}=.*$', f'{key}={value}', content, flags=re.M)
+    path.write_text(content)
+
+
+def test_operator_install_loading_and_rerun_preservation(installed):
+    ops = installed / 'ops'
+    for name in ('operator-common.sh', 'operator-application.sh', 'operator-infrastructure.sh'):
+        assert subprocess.run(['bash', '-n', str(ops / name)]).returncode == 0
+    run = operator_shell(ops, '. ./operator-application.sh && type dc && ! type check_ledgeros_site')
+    assert run.returncode == 0, run.stderr
+    run = operator_shell(ops, '. ./operator-infrastructure.sh && type check_ledgeros_site && ! type dc')
+    assert run.returncode == 0, run.stderr
+    assert operator_shell(ops, '. ./operator-application.sh && ledgeros_require SERVER_IP').returncode
+    configure_operator(ops, SERVER_IP='192.168.50.20')
+    before = (ops / 'operator-site.env').read_bytes()
+    assert invoke(installed).returncode == 0
+    assert (ops / 'operator-site.env').read_bytes() == before
+    run = operator_shell(ops, '. ./operator-application.sh && ledgeros_require SERVER_IP && printf "%s" "$APP_HOST"')
+    assert run.returncode == 0 and run.stdout == 'ledgeros.forteresources.com'
+    assert invoke(installed, '--change-hostname', 'new.example.net').returncode == 0
+    run = operator_shell(ops, '. ./operator-application.sh && printf "%s" "$CHALLENGE_NAME"')
+    assert run.stdout == '_acme-challenge.new.example.net'
+
+
+def test_operator_upgrade_preserves_settings_and_adopts_missing_package(installed):
+    ops = installed / 'ops'
+    configure_operator(ops, SERVER_IP='192.168.50.20')
+    original = (ops / 'operator-site.env').read_bytes()
+    (ops / 'operator-application.sh').write_text('# old custom helper\n')
+    assert prepare_candidate(installed).returncode == 0
+    candidate = next(installed.glob('upgrade-candidate-*')) / 'ops'
+    assert (candidate / 'operator-site.env').read_bytes() == original
+    assert '# old custom helper' not in (candidate / 'operator-application.sh').read_text()
+    assert (ops / 'operator-application.sh').read_text() == '# old custom helper\n'
+    assert operator_shell(candidate, '. ./operator-application.sh && ledgeros_require SERVER_IP').returncode == 0
+    # A legacy install has no packaged helpers. Setup adds them without changing local legacy files.
+    legacy = installed / 'ledgeros-site.sh'
+    legacy.write_text('echo DO_NOT_EXECUTE\ncustom_function() { :; }\n')
+    for path in ops.glob('operator*'):
+        path.unlink()
+    assert invoke(installed).returncode == 0
+    assert legacy.read_text() == 'echo DO_NOT_EXECUTE\ncustom_function() { :; }\n'
+    assert operator_shell(ops, '. ./operator-application.sh').returncode == 0
+    assert operator_shell(ops, '. ./operator-application.sh && ledgeros_require SERVER_IP').returncode
+
+
+@pytest.mark.parametrize('problem', ['symlink', 'permissions', 'executable_value', 'missing_loader'])
+def test_operator_rejects_unsafe_or_missing_configuration(installed, problem):
+    ops = installed / 'ops'
+    path = ops / 'operator-site.env'
+    if problem == 'symlink':
+        saved = ops / 'saved-site.env'
+        path.rename(saved)
+        path.symlink_to(saved)
+        assert prepare_candidate(installed).returncode
+    elif problem == 'permissions':
+        path.chmod(0o644)
+        assert prepare_candidate(installed).returncode
+    elif problem == 'executable_value':
+        configure_operator(ops, SERVER_IP='$(touch /tmp/ledgeros-unwanted-execution)')
+    else:
+        (ops / 'operator_config.py').unlink()
+    run = operator_shell(ops, '. ./operator-application.sh')
+    assert run.returncode != 0
+    assert run.stderr
+
+
+@pytest.mark.parametrize('mode', ['candidate', 'live'])
+@pytest.mark.parametrize('failure', ['none', 'adapt', 'preflight', 'missing_tree', 'pending'])
+def test_operator_caddy_selection_and_failure_propagation(installed, tmp_path, mode, failure):
+    import json
+    ops = installed / 'ops'
+    host = (ops / 'hostname').read_text().strip()
+    for tree in ('candidate', 'live'):
+        directory = tmp_path / tree
+        (directory / 'sites').mkdir(parents=True)
+        (directory / 'Caddyfile').write_text('import sites/*.caddy\n')
+        shutil.copyfile(ops / 'ledgeros.caddy', directory / 'sites/ledgeros.caddy')
+    credential_env = tmp_path / 'caddy.env'
+    credential_env.touch()
+    caddy = tmp_path / 'caddy'
+    executable(caddy, 'exit 99\n')
+    # systemd-run is stubbed; only adapt --validate is permitted, never service activation.
+    executable(tmp_path / 'systemd-run', '''printf '%s\\n' "$*" > "$QA_ARGS"
+[[ "$*" == *" adapt --validate --config "* ]] || exit 90
+cat "$QA_JSON"
+[ "$QA_FAILURE" != adapt ]
+''')
+    route = {'match': [{'host': [host]}], 'handle': [
+        {'handler': 'reverse_proxy', 'upstreams': [{'dial': '127.0.0.1:18080'}]}]}
+    payload = tmp_path / 'adapted.json'
+    payload.write_text(json.dumps({'apps': {'http': {'servers': {'srv0': {'routes': [route]}}}}}))
+    configure_operator(ops, SERVER_IP='192.168.50.20', ACME_DNS_TARGET='books.acme.example.net',
+                       ACME_EMAIL='ops@example.net', GCP_PROJECT='test-project',
+                       CADDY_CANDIDATE_DIR=str(tmp_path / 'candidate'), CADDY_LIVE_DIR=str(tmp_path / 'live'),
+                       CADDY_ENV_FILE=str(credential_env), CADDY_BINARY=str(caddy))
+    if failure == 'preflight':
+        (tmp_path / mode / 'sites/ledgeros.caddy').write_text('stale.example.net {}')
+    elif failure == 'missing_tree':
+        (tmp_path / mode / 'Caddyfile').unlink()
+    elif failure == 'pending':
+        configure_operator(ops, GCP_PROJECT='PENDING')
+    env = {**os.environ, 'PATH': str(tmp_path) + ':' + os.environ['PATH'],
+           'QA_ARGS': str(tmp_path / 'args'), 'QA_JSON': str(payload), 'QA_FAILURE': failure}
+    before = {p: p.read_bytes() for p in ops.iterdir() if p.is_file()}
+    run = operator_shell(ops, f'. ./operator-infrastructure.sh && check_ledgeros_site {mode}', env)
+    assert (run.returncode == 0) == (failure == 'none'), run.stdout + run.stderr
+    if failure in ('pending', 'missing_tree'):
+        assert not (tmp_path / 'args').exists()
+    else:
+        assert str(tmp_path / mode / 'Caddyfile') in (tmp_path / 'args').read_text()
+    assert before == {p: p.read_bytes() for p in ops.iterdir() if p.is_file()}
+
+
+def test_operator_rejects_alias_of_live_tree_and_bad_mode(installed, tmp_path):
+    ops = installed / 'ops'
+    live = tmp_path / 'live'
+    live.mkdir()
+    candidate = tmp_path / 'candidate'
+    candidate.symlink_to(live, target_is_directory=True)
+    configure_operator(ops, CADDY_CANDIDATE_DIR=str(candidate), CADDY_LIVE_DIR=str(live))
+    run = operator_shell(ops, '. ./operator-infrastructure.sh')
+    assert run.returncode and 'must differ' in run.stderr
+    configure_operator(ops, CADDY_CANDIDATE_DIR=str(tmp_path / 'different'))
+    run = operator_shell(ops, '. ./operator-infrastructure.sh && check_ledgeros_site unknown')
+    assert run.returncode
