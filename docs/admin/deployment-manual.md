@@ -1038,6 +1038,17 @@ Use this record as the resumable checkpoint log. Save actual evidence privately,
 
 ## Upgrade an existing installation
 
+**Nonce-protection upgrade (#32):** Migration `0013_api_request_nonce` introduces independent 15-minute reservations, preserves recent successful-request nonces, and removes permanent nonce uniqueness from request history. For an existing integration deployment, stop all old application workers and prevent integration traffic, then allow more than 10 minutes after the last old-worker request before resuming traffic on the migrated version. This expires potentially future-dated signed reads and failed requests that older versions never recorded. Run the normal backup/migration/verification procedure; do not run old and new workers together. Clients must generate a fresh nonce for every attempt, including retries. Accounting transactions must not enclose request authentication (`ATOMIC_REQUESTS` remains disabled).
+
+Schedule expired-reservation cleanup with the existing operations scheduler, for example hourly, using the approved deployment directory and environment:
+
+```bash
+dc run --rm web python manage.py purge_api_nonces
+```
+
+Cleanup removes only expired reservations and reports a count; it does not remove successful request records or accounting history. Without cleanup, expired rows remain until reused and storage can grow. Schema rollback after new traffic needs a reviewed recovery plan: restoring the old permanent nonce constraint can fail when a nonce was legitimately reused after expiration. Never delete accounting/request history merely to make a downgrade succeed.
+
+
 This task retains books and the existing hostname. Use the target release containing `deploy/ubuntu/prepare_upgrade.py`. That tool is introduced with this runbook revision and is **not in `v0.2.0-alpha`**. Do not substitute these commands into an older checkout. Keep published tags immutable. A documentation update does not update installed files.
 
 Supported starting point: the packaged PostgreSQL 16 / Nginx loopback gateway / host Caddy deployment, including the older package without `ops/hostname`. An old Nginx installation that itself terminates TLS requires a separately rehearsed migration; it is not silently converted by this task. PostgreSQL major-version upgrades are also separate migrations.

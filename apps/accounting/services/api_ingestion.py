@@ -607,7 +607,7 @@ def _submit_api_request(
             request_payload=json_safe_payload(request_payload),
         )
     except IntegrityError as exc:
-        raise ValidationError({"nonce": "This nonce has already been used."}) from exc
+        raise ValidationError({"idempotency_key": "This operation is already being processed; retry with the same key and a fresh nonce."}) from exc
 
     with audit_client(client_id):
         status_code, response_payload, domain_object_type, domain_object_id, journal_entry_id = create_response()

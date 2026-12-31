@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import json
 import time
+import uuid
 from datetime import date, datetime, timezone
 from decimal import Decimal
 
@@ -136,7 +137,7 @@ def _signed_headers(
     nonce: str | None = None,
     method: str = "POST",
 ) -> dict[str, str]:
-    nonce = nonce or (f"nonce-{idempotency_key}" if idempotency_key is not None else "nonce-read")
+    nonce = nonce or uuid.uuid4().hex
     body = (
         json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")
         if payload is not None
@@ -178,6 +179,8 @@ def test_invoice_submission_is_idempotent(api_client, api_ingestion_ready):
     )
 
     first = api_client.post("/api/v1/invoices/", payload, format="json", **headers)
+    headers = _signed_headers(client_id="api_full", secret=api_ingestion_ready["clients"]["api_full"],
+        path="/api/v1/invoices/", payload=payload, idempotency_key=headers["HTTP_IDEMPOTENCY_KEY"])
     second = api_client.post("/api/v1/invoices/", payload, format="json", **headers)
 
     assert first.status_code == 201
@@ -205,6 +208,8 @@ def test_customer_submission_is_idempotent(api_client, api_ingestion_ready):
     )
 
     first = api_client.post("/api/v1/customers/", payload, format="json", **headers)
+    headers = _signed_headers(client_id="api_full", secret=api_ingestion_ready["clients"]["api_full"],
+        path="/api/v1/customers/", payload=payload, idempotency_key=headers["HTTP_IDEMPOTENCY_KEY"])
     second = api_client.post("/api/v1/customers/", payload, format="json", **headers)
 
     assert first.status_code == 201
@@ -232,6 +237,8 @@ def test_vendor_submission_is_idempotent(api_client, api_ingestion_ready):
     )
 
     first = api_client.post("/api/v1/vendors/", payload, format="json", **headers)
+    headers = _signed_headers(client_id="api_full", secret=api_ingestion_ready["clients"]["api_full"],
+        path="/api/v1/vendors/", payload=payload, idempotency_key=headers["HTTP_IDEMPOTENCY_KEY"])
     second = api_client.post("/api/v1/vendors/", payload, format="json", **headers)
 
     assert first.status_code == 201
@@ -472,6 +479,8 @@ def test_bank_deposit_submission_posts_bank_transaction(api_client, api_ingestio
     )
 
     first = api_client.post("/api/v1/bank-deposits/", payload, format="json", **headers)
+    headers = _signed_headers(client_id="api_full", secret=api_ingestion_ready["clients"]["api_full"],
+        path="/api/v1/bank-deposits/", payload=payload, idempotency_key=headers["HTTP_IDEMPOTENCY_KEY"])
     second = api_client.post("/api/v1/bank-deposits/", payload, format="json", **headers)
 
     assert first.status_code == 201
@@ -591,6 +600,8 @@ def test_sync_event_submission_is_idempotent(api_client, api_ingestion_ready):
     )
 
     first = api_client.post("/api/v1/sync-events/", payload, format="json", **headers)
+    headers = _signed_headers(client_id="api_full", secret=api_ingestion_ready["clients"]["api_full"],
+        path="/api/v1/sync-events/", payload=payload, idempotency_key=headers["HTTP_IDEMPOTENCY_KEY"])
     second = api_client.post("/api/v1/sync-events/", payload, format="json", **headers)
 
     assert first.status_code == 201
@@ -626,6 +637,8 @@ def test_sync_event_submission_posts_balanced_journal_entry(api_client, api_inge
     )
 
     first = api_client.post("/api/v1/sync-events/", payload, format="json", **headers)
+    headers = _signed_headers(client_id="api_full", secret=api_ingestion_ready["clients"]["api_full"],
+        path="/api/v1/sync-events/", payload=payload, idempotency_key=headers["HTTP_IDEMPOTENCY_KEY"])
     second = api_client.post("/api/v1/sync-events/", payload, format="json", **headers)
 
     assert first.status_code == 201

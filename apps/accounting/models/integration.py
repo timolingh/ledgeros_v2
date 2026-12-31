@@ -5,6 +5,18 @@ from django.db import models
 from .accounts import Entity
 
 
+class ApiRequestNonce(models.Model):
+    """Short-lived client-scoped request reservations, independent of submissions."""
+
+    client_id = models.CharField(max_length=128)
+    nonce = models.CharField(max_length=255)
+    reserved_at = models.DateTimeField()
+    expires_at = models.DateTimeField(db_index=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["client_id", "nonce"], name="unique_reserved_nonce_per_client")]
+
+
 class ApiRequestRecord(models.Model):
     """Persisted API submission used for idempotency and response replay."""
 
@@ -30,7 +42,6 @@ class ApiRequestRecord(models.Model):
                 fields=["entity", "client_id", "event_type", "idempotency_key"],
                 name="unique_api_request_idempotency_per_client_entity_event",
             ),
-            models.UniqueConstraint(fields=["client_id", "nonce"], name="unique_api_request_nonce_per_client"),
         ]
 
     def __str__(self) -> str:
