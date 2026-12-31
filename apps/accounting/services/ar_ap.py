@@ -9,22 +9,60 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.accounting.models import (
+    Account,
+    AccountingPeriod,
     Bill,
     BillLine,
     CreditMemo,
+    Customer,
     Invoice,
     InvoiceLine,
     JournalEntry,
     Payment,
     PaymentApplication,
+    Vendor,
 )
 from apps.accounting.services.audit import audit_success
+from apps.accounting.services.entities import get_default_entity
 from apps.accounting.services.posting import JournalLineInput, create_and_post_journal_entry
 
 if TYPE_CHECKING:
     from django.contrib.auth import get_user_model
 
     User = get_user_model()
+
+
+def _validate_document_posting(*, document, party, control_account_id, lines):
+    """Validate the locked source facts before constructing a document journal."""
+    if document.entity_id != get_default_entity().pk or party.entity_id != document.entity_id:
+        raise ValidationError("Document and counterparty must belong to the default entity.")
+    if document.due_date < document.date:
+        raise ValidationError({"due_date": "Due date must be on or after the document date."})
+    if not document.total_amount.is_finite() or document.total_amount <= 0:
+        raise ValidationError({"total_amount": "Document total must be finite and positive."})
+    if not lines:
+        raise ValidationError("Document must have at least one line to post.")
+    if any(not line.amount.is_finite() or line.amount <= 0 for line in lines):
+        raise ValidationError("Document line amounts must be finite and positive.")
+    if sum((line.amount for line in lines), Decimal('0.00')) != document.total_amount:
+        raise ValidationError({"total_amount": "Document total must equal the sum of its line amounts."})
+    if control_account_id is None:
+        raise ValidationError("Counterparty must have a default AR/AP account configured.")
+    # Match the journal posting lock order: period, then accounts by primary key.
+    period = AccountingPeriod.objects.select_for_update().filter(
+        entity_id=document.entity_id, start_date__lte=document.date, end_date__gte=document.date,
+    ).order_by('pk').first()
+    if period is None or period.status != AccountingPeriod.Status.OPEN:
+        raise ValidationError("Document date must belong to an open accounting period.")
+    account_ids = {control_account_id, *(line.account_id for line in lines)}
+    accounts = {account.pk: account for account in Account.objects.select_for_update().filter(
+        pk__in=account_ids,
+    ).order_by('pk')}
+    if len(accounts) != len(account_ids) or any(
+        account.entity_id != document.entity_id or not account.is_active for account in accounts.values()
+    ):
+        raise ValidationError("Document lines and AR/AP mapping require active accounts in the document entity.")
+    return accounts
 
 
 @transaction.atomic
@@ -37,27 +75,29 @@ def post_invoice(*, invoice: Invoice, user: User | None = None, source: str = "m
 
     Returns the created journal entry.
     """
+    caller_invoice = invoice
+    try:
+        invoice = Invoice.objects.select_for_update().get(pk=invoice.pk)
+    except Invoice.DoesNotExist as exc:
+        raise ValidationError("Save the invoice before posting.") from exc
     if invoice.status != Invoice.Status.DRAFT:
         raise ValidationError("Only draft invoices can be posted.")
 
-    if not invoice.lines.exists():
-        raise ValidationError("Invoice must have at least one line to post.")
-
-    # Require the customer-level AR account; invoice lines only provide the revenue side.
-    ar_account = invoice.customer.default_ar_account
-    if not ar_account:
-        raise ValidationError(f"Customer {invoice.customer.customer_code} has no default AR account configured.")
+    customer = Customer.objects.select_for_update().get(pk=invoice.customer_id)
+    lines = list(invoice.lines.select_for_update().order_by('pk'))
+    accounts = _validate_document_posting(
+        document=invoice, party=customer, control_account_id=customer.default_ar_account_id, lines=lines,
+    )
+    ar_account = accounts[customer.default_ar_account_id]
 
     # Build journal lines: total debit to AR, individual credits to revenue accounts
     total_amount = Decimal("0.00")
     credit_lines = []
 
-    for line in invoice.lines.all():
-        if not line.account:
-            raise ValidationError(f"Invoice line must have an account specified.")
+    for line in lines:
         credit_lines.append(
             JournalLineInput(
-                account_code=line.account.account_code,
+                account_code=accounts[line.account_id].account_code,
                 side="credit",
                 amount=line.amount,
                 description=f"Invoice {invoice.invoice_number}: {line.line_description}",
@@ -68,7 +108,7 @@ def post_invoice(*, invoice: Invoice, user: User | None = None, source: str = "m
     # Create the journal entry
     entry = create_and_post_journal_entry(
         entry_date=invoice.date,
-        description=f"Invoice {invoice.invoice_number} from {invoice.customer.name}",
+        description=f"Invoice {invoice.invoice_number} from {customer.name}",
         lines=[
             JournalLineInput(
                 account_code=ar_account.account_code,
@@ -94,6 +134,7 @@ def post_invoice(*, invoice: Invoice, user: User | None = None, source: str = "m
         metadata={"journal_entry_id": entry.id, "total_amount": str(total_amount)},
     )
 
+    caller_invoice.refresh_from_db()
     return entry
 
 
@@ -107,27 +148,29 @@ def post_bill(*, bill: Bill, user: User | None = None, source: str = "manual") -
 
     Returns the created journal entry.
     """
+    caller_bill = bill
+    try:
+        bill = Bill.objects.select_for_update().get(pk=bill.pk)
+    except Bill.DoesNotExist as exc:
+        raise ValidationError("Save the bill before posting.") from exc
     if bill.status != Bill.Status.DRAFT:
         raise ValidationError("Only draft bills can be posted.")
 
-    if not bill.lines.exists():
-        raise ValidationError("Bill must have at least one line to post.")
-
-    # Require the vendor-level AP account; bill lines only provide the expense side.
-    ap_account = bill.vendor.default_ap_account
-    if not ap_account:
-        raise ValidationError(f"Vendor {bill.vendor.vendor_code} has no default AP account configured.")
+    vendor = Vendor.objects.select_for_update().get(pk=bill.vendor_id)
+    lines = list(bill.lines.select_for_update().order_by('pk'))
+    accounts = _validate_document_posting(
+        document=bill, party=vendor, control_account_id=vendor.default_ap_account_id, lines=lines,
+    )
+    ap_account = accounts[vendor.default_ap_account_id]
 
     # Build journal lines: individual debits to expense accounts, total credit to AP
     total_amount = Decimal("0.00")
     debit_lines = []
 
-    for line in bill.lines.all():
-        if not line.account:
-            raise ValidationError(f"Bill line must have an account specified.")
+    for line in lines:
         debit_lines.append(
             JournalLineInput(
-                account_code=line.account.account_code,
+                account_code=accounts[line.account_id].account_code,
                 side="debit",
                 amount=line.amount,
                 description=f"Bill {bill.bill_number}: {line.line_description}",
@@ -138,7 +181,7 @@ def post_bill(*, bill: Bill, user: User | None = None, source: str = "manual") -
     # Create the journal entry
     entry = create_and_post_journal_entry(
         entry_date=bill.date,
-        description=f"Bill {bill.bill_number} from {bill.vendor.name}",
+        description=f"Bill {bill.bill_number} from {vendor.name}",
         lines=[
             *debit_lines,
             JournalLineInput(
@@ -164,6 +207,7 @@ def post_bill(*, bill: Bill, user: User | None = None, source: str = "manual") -
         metadata={"journal_entry_id": entry.id, "total_amount": str(total_amount)},
     )
 
+    caller_bill.refresh_from_db()
     return entry
 
 

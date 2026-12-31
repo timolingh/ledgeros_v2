@@ -11,7 +11,7 @@ from apps.accounting.services.entities import get_default_entity
 class ApiLineInputSerializer(serializers.Serializer):
     account_code = serializers.CharField(max_length=32)
     line_description = serializers.CharField(max_length=255, required=False, allow_blank=True, default="")
-    amount = serializers.DecimalField(max_digits=14, decimal_places=2)
+    amount = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=Decimal('0.01'))
 
 
 class _ApiDocumentBaseSerializer(serializers.Serializer):
@@ -46,7 +46,7 @@ class ApiInvoiceCreateSerializer(_ApiDocumentBaseSerializer):
     external_invoice_number = serializers.CharField(max_length=255)
     invoice_date = serializers.DateField()
     due_date = serializers.DateField()
-    total_amount = serializers.DecimalField(max_digits=14, decimal_places=2)
+    total_amount = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=Decimal('0.01'))
     lines = ApiLineInputSerializer(many=True)
 
     def validate(self, attrs):
@@ -66,7 +66,7 @@ class ApiBillCreateSerializer(_ApiDocumentBaseSerializer):
     supplier_invoice_number = serializers.CharField(max_length=255, required=False, allow_blank=True)
     bill_date = serializers.DateField()
     due_date = serializers.DateField()
-    total_amount = serializers.DecimalField(max_digits=14, decimal_places=2)
+    total_amount = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=Decimal('0.01'))
     lines = ApiLineInputSerializer(many=True)
 
     def validate(self, attrs):
