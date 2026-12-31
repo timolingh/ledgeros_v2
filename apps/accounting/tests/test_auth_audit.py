@@ -20,4 +20,5 @@ def test_failed_django_login_is_audited(db):
     assert audit_log.metadata == {
         "path": "",
         "reason": "invalid_credentials",
+        "claimed_username": "audit-user",
     }

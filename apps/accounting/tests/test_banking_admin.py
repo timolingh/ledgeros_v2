@@ -125,5 +125,7 @@ def test_admin_add_rejects_invalid_ledger_account(admin_client, ledger_account, 
     assert response.status_code == 200
     assert response.context["adminform"].form.errors["ledger_account"] == [error]
     assert not BankAccount.objects.exists()
-    assert not AuditLog.objects.exists()
+    audit = AuditLog.objects.get()
+    assert audit.action == "accounting_write_rejected"
+    assert audit.metadata["reason"] == "validation_failed"
     assert not LogEntry.objects.exists()

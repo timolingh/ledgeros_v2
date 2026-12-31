@@ -19,5 +19,7 @@ dev = [
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "config.settings.test"
+# Archived review scripts reproduce historical defects, not current acceptance criteria.
+testpaths = ["apps", "deploy"]
 python_files = ["tests.py", "test_*.py", "*_tests.py"]
 addopts = "-q"

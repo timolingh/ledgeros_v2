@@ -44,11 +44,12 @@ class AccountSerializer(serializers.ModelSerializer):
         return str(account_balance(obj))
 
     def create(self, validated_data):
-        return save_account(entity=get_default_entity(), **validated_data)
+        return save_account(entity=get_default_entity(), user=getattr(self.context.get("request"), "user", None), source="api", **validated_data)
 
     def update(self, instance: Account, validated_data):
         return save_account(
             account=instance,
+            user=getattr(self.context.get("request"), "user", None), source="api",
             entity=instance.entity,
             account_code=validated_data.get("account_code", instance.account_code),
             name=validated_data.get("name", instance.name),
@@ -67,6 +68,7 @@ class AccountingPeriodSerializer(serializers.ModelSerializer):
     def update(self, instance: AccountingPeriod, validated_data):
         return save_accounting_period(
             period=instance,
+            user=getattr(self.context.get("request"), "user", None), source="api",
             entity=instance.entity,
             start_date=validated_data.get("start_date", instance.start_date),
             end_date=validated_data.get("end_date", instance.end_date),
@@ -371,5 +373,5 @@ class ReverseJournalEntrySerializer(serializers.Serializer):
 class AuditLogSerializer(serializers.ModelSerializer):
     class Meta:
         model = AuditLog
-        fields = ["id", "action", "record_type", "record_id", "source", "timestamp", "metadata"]
+        fields = ["id", "action", "record_type", "record_id", "user", "source", "timestamp", "metadata"]
         read_only_fields = fields

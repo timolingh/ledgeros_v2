@@ -103,17 +103,19 @@ class ApiSubmissionView(APIView):
     def _authorize_client(self, request) -> None:
         principal = request.user
         if self.required_scope not in getattr(principal, "scopes", ()):
+            request._request.audit_failure_reason = "scope_denied"
             raise PermissionDenied("API client is not allowed to perform this action.")
         if self.event_type not in getattr(principal, "allowed_event_types", ()):
+            request._request.audit_failure_reason = "scope_denied"
             raise PermissionDenied("API client is not allowed to submit this event type.")
 
     def post(self, request, *args, **kwargs):
+        self._authorize_client(request)
         serializer = self.serializer_class(data=request.data)
         serializer.is_valid(raise_exception=True)
-        self._authorize_client(request)
         idempotency_key = _get_idempotency_key(request)
         auth_context = request.auth
-        nonce = getattr(auth_context, "nonce", "") or f"api-key:{self.event_type}:{idempotency_key}"
+        nonce = auth_context.nonce
         try:
             response_status_code, response_payload = self.service_func(
                 client_id=request.user.client_id,
@@ -134,6 +136,7 @@ class ApiScopedReadOnlyMixin:
     def _authorize_client(self, request) -> None:
         principal = request.user
         if self.required_scope not in getattr(principal, "scopes", ()):
+            request._request.audit_failure_reason = "scope_denied"
             raise PermissionDenied("API client is not allowed to perform this action.")
 
     def initial(self, request, *args, **kwargs):
@@ -477,6 +480,7 @@ class BillSubmissionView(ApiSubmissionView):
 
     def get(self, request):
         if "bills" not in getattr(request.user, "scopes", ()):
+            request._request.audit_failure_reason = "scope_denied"
             raise PermissionDenied("API client is not allowed to read bills.")
         references = request.query_params.getlist("external_bill_number")
         if not references or len(references) > 100 or any(not ref.strip() or len(ref) > 255 for ref in references):
@@ -514,12 +518,12 @@ class RefundSubmissionView(ApiSubmissionView):
     event_type = "refund.post_requested"
 
     def post(self, request, *args, **kwargs):
+        self._authorize_client(request)
         serializer = self.serializer_class(data=request.data)
         serializer.is_valid(raise_exception=True)
-        self._authorize_client(request)
         idempotency_key = _get_idempotency_key(request)
         auth_context = request.auth
-        nonce = getattr(auth_context, "nonce", "") or f"api-key:{self.event_type}:{idempotency_key}"
+        nonce = auth_context.nonce
         try:
             response_status_code, response_payload = submit_credit_event(
                 client_id=request.user.client_id,

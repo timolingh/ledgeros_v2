@@ -11,11 +11,10 @@ from apps.accounting.services.entities import get_default_entity
 from apps.accounting.services.writes import save_accounting_period
 
 
+@transaction.atomic
 def create_accounting_period(*, start_date: date, end_date: date, name: str = "", user=None, source: str = "manual") -> AccountingPeriod:
     entity = get_default_entity()
-    period = save_accounting_period(entity=entity, start_date=start_date, end_date=end_date, name=name)
-    audit_success(action="period_created", record=period, user=user, source=source, metadata={"status": period.status})
-    return period
+    return save_accounting_period(entity=entity, start_date=start_date, end_date=end_date, name=name, user=user, source=source)
 
 
 def change_period_status(*, period: AccountingPeriod, status: str, user=None, source: str = "manual", reason: str = "") -> AccountingPeriod:

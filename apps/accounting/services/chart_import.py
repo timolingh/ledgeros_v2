@@ -75,11 +75,11 @@ def import_chart_of_accounts(*, path: str | Path, entity: Entity | None = None, 
     for item in accounts:
         account = Account.objects.filter(entity=entity, account_code=item["account_code"]).first()
         if account is None:
-            save_account(entity=entity, **item)
+            save_account(entity=entity, user=user, source=source, **item)
             created += 1
             continue
         if any(getattr(account, field) != item[field] for field in ["name", "type", "normal_balance", "is_active"]):
-            save_account(account=account, entity=entity, **item)
+            save_account(account=account, entity=entity, user=user, source=source, **item)
             updated += 1
         else:
             unchanged += 1

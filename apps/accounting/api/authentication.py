@@ -4,7 +4,6 @@ import hashlib
 import hmac
 import json
 import os
-import secrets
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
@@ -13,7 +12,6 @@ from django.utils import timezone as django_timezone
 from rest_framework.authentication import BaseAuthentication
 from rest_framework.exceptions import AuthenticationFailed
 
-from apps.accounting.models import AuditLog
 from apps.accounting.services.api_ingestion import get_api_client_config
 
 
@@ -42,20 +40,11 @@ class ApiClientPrincipal:
 
 
 def _audit_auth_failure(*, client_id: str, reason: str, path: str) -> None:
-    try:
-        AuditLog.objects.create(
-            action="api_auth_failed",
-            record_type="ApiClient",
-            record_id=client_id or "unknown",
-            source="api",
-            metadata={
-                "reason": reason,
-                "path": path,
-            },
-        )
-    except Exception:
-        # Authentication must never fail because auditing failed.
-        return
+    from apps.accounting.services.audit import request_context
+    request = request_context.get()
+    if request is not None:
+        request.audit_failure_reason = reason
+        request.audit_auth_failure = True
 
 
 def _canonicalize_body(request) -> bytes:
@@ -64,8 +53,8 @@ def _canonicalize_body(request) -> bytes:
         return b""
     try:
         payload = json.loads(body.decode("utf-8"))
-    except json.JSONDecodeError as exc:
-        raise AuthenticationFailed("Request body must be valid JSON.") from exc
+    except (json.JSONDecodeError, UnicodeError) as exc:
+        raise AuthenticationFailed("Request body must be valid JSON.", code="invalid_json") from exc
     return json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")
 
 
@@ -78,15 +67,25 @@ def _build_signature_payload(*, client_id: str, method: str, path: str, timestam
 def _validate_timestamp(timestamp_value: str) -> None:
     try:
         parsed = datetime.fromtimestamp(int(timestamp_value), tz=timezone.utc)
-    except (TypeError, ValueError, OSError) as exc:
-        raise AuthenticationFailed("Invalid API request timestamp.") from exc
+    except (TypeError, ValueError, OSError, OverflowError) as exc:
+        raise AuthenticationFailed("Invalid API request timestamp.", code="invalid_timestamp") from exc
     now = django_timezone.now()
     if abs((now - parsed).total_seconds()) > HMAC_TIMESTAMP_SKEW_SECONDS:
-        raise AuthenticationFailed("API request timestamp is outside the allowed skew.")
+        raise AuthenticationFailed("API request timestamp is outside the allowed skew.", code="stale_timestamp")
 
 
 class ApiClientAuthentication(BaseAuthentication):
     def authenticate(self, request):
+        try:
+            return self._authenticate_hmac(request)
+        except AuthenticationFailed as exc:
+            raw = request._request
+            if not getattr(raw, 'audit_failure_reason', None):
+                raw.audit_failure_reason = exc.get_codes() if exc.get_codes() in ('invalid_json', 'invalid_timestamp', 'stale_timestamp') else 'invalid_hmac_request'
+            raw.audit_auth_failure = True
+            raise
+
+    def _authenticate_hmac(self, request):
         client_id = request.headers.get("X-LedgerOS-Client-Id", "").strip()
         if not client_id:
             _audit_auth_failure(client_id="unknown", reason="missing_client_id", path=request.path)
@@ -102,29 +101,8 @@ class ApiClientAuthentication(BaseAuthentication):
             _audit_auth_failure(client_id=client_id, reason="disabled_client", path=request.path)
             raise AuthenticationFailed("API client is disabled.")
 
-        api_key = request.headers.get("X-LedgerOS-API-Key", "").strip()
-        if api_key:
-            if not client.api_key_env:
-                _audit_auth_failure(client_id=client_id, reason="api_key_not_configured", path=request.path)
-                raise AuthenticationFailed("API key authentication is not enabled for this client.")
-            expected = os.getenv(client.api_key_env)
-            if not expected or not secrets.compare_digest(api_key, expected):
-                _audit_auth_failure(client_id=client_id, reason="invalid_api_key", path=request.path)
-                raise AuthenticationFailed("Invalid API key.")
-            principal = ApiClientPrincipal(
-                client_id=client_id,
-                auth_mode="api_key",
-                scopes=client.scopes,
-                allowed_event_types=client.allowed_event_types,
-            )
-            return principal, ApiClientAuthContext(
-                client_id=client_id,
-                auth_mode="api_key",
-                nonce="",
-                timestamp="",
-                request_hash="",
-            )
-
+        # An API key never authenticates accounting access, even when configured.
+        # If both headers are present, only the HMAC credentials are evaluated.
         timestamp = request.headers.get("X-LedgerOS-Timestamp", "").strip()
         nonce = request.headers.get("X-LedgerOS-Nonce", "").strip()
         signature = request.headers.get("X-LedgerOS-Signature", "").strip()
@@ -145,7 +123,8 @@ class ApiClientAuthentication(BaseAuthentication):
             _build_signature_payload(client_id=client_id, method=request.method, path=request.path, timestamp=timestamp, nonce=nonce, body=body),
             hashlib.sha256,
         ).hexdigest()
-        if not secrets.compare_digest(signature, expected_signature):
+        if (len(signature) != 64 or any(character not in "0123456789abcdef" for character in signature)
+                or not hmac.compare_digest(signature, expected_signature)):
             _audit_auth_failure(client_id=client_id, reason="invalid_signature", path=request.path)
             raise AuthenticationFailed("Invalid API request signature.")
 

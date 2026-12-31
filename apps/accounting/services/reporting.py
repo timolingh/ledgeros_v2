@@ -20,7 +20,7 @@ from apps.accounting.models import (
     ReportView,
     TaxCode,
 )
-from apps.accounting.services.audit import audit_success
+from apps.accounting.services.audit import audit_success, snapshot
 from apps.accounting.services.entities import get_default_entity
 from apps.accounting.services.writes import save_account
 
@@ -475,6 +475,8 @@ def save_report_view(
     source: str = "manual",
 ) -> ReportView:
     entity = entity or get_default_entity()
+    fields = ("name", "report_type", "basis", "as_of_date", "start_date", "end_date")
+    before = snapshot(report_view, fields)
     if report_view is None:
         report_view = ReportView(
             entity=entity,
@@ -501,7 +503,7 @@ def save_report_view(
             report_view.entity = entity
     report_view.full_clean()
     report_view.save()
-    audit_success(action="report_view_saved", record=report_view, user=user, source=source)
+    audit_success(action="report_view_saved", record=report_view, user=user, source=source, metadata={"before": before, "after": snapshot(report_view, fields)})
     return report_view
 
 
@@ -520,6 +522,8 @@ def save_tax_code(
     source: str = "manual",
 ) -> TaxCode:
     entity = entity or get_default_entity()
+    fields = ("code", "name", "rate", "jurisdiction", "liability_account_id", "is_active")
+    before = snapshot(tax_code, fields)
     if tax_code is None:
         tax_code = TaxCode(
             entity=entity,
@@ -541,7 +545,7 @@ def save_tax_code(
             tax_code.entity = entity
     tax_code.full_clean()
     tax_code.save()
-    audit_success(action="tax_code_saved", record=tax_code, user=user, source=source)
+    audit_success(action="tax_code_saved", record=tax_code, user=user, source=source, metadata={"before": before, "after": snapshot(tax_code, fields)})
     return tax_code
 
 
