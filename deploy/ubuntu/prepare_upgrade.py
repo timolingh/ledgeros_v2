@@ -28,12 +28,17 @@ def prepare(root, requested_host):
     ops = root / "ops"
     if ops.is_symlink() or not ops.is_dir() or ops.stat().st_uid or stat.S_IMODE(ops.stat().st_mode) != 0o700:
         raise ValueError("Require root-owned mode 700 ops directory.")
-    for name in ("runtime.env", "api_clients.yml"):
+    preserved = ["runtime.env", "api_clients.yml"]
+    if (ops / "operator-site.env").exists() or (ops / "operator-site.env").is_symlink():
+        preserved.append("operator-site.env")
+    for name in preserved:
         path = ops / name
         if path.is_symlink() or not path.is_file() or path.stat().st_uid or path.stat().st_mode & 0o022:
             raise ValueError(f"Require root-owned regular file not writable by others: {name}")
     if stat.S_IMODE((ops / "runtime.env").stat().st_mode) != 0o600:
         raise ValueError("runtime.env must be mode 600.")
+    if "operator-site.env" in preserved and stat.S_IMODE((ops / "operator-site.env").stat().st_mode) != 0o600:
+        raise ValueError("operator-site.env must be mode 600.")
     validate(read_env(ops / "runtime.env"))
     if (ops / "hostname").exists() or (ops / "hostname").is_symlink():
         host = read_hostname(ops)
@@ -48,11 +53,11 @@ def prepare(root, requested_host):
     target.mkdir(mode=0o700)
     (candidate / "backups").mkdir(mode=0o700)
     (target / "systemd").mkdir(mode=0o700)
-    for name in ("runtime.env", "api_clients.yml"):
+    for name in preserved:
         shutil.copyfile(ops / name, target / name)
         (target / name).chmod(0o600 if name == "runtime.env" else FILES[name])
     for name, mode in FILES.items():
-        if name != "api_clients.yml":
+        if name not in preserved:
             write_new(target / name, render(PACKAGE / "templates" / name, root, host), mode)
     write_new(target / "hostname", host + "\n", 0o600)
     write_new(target / "installation.json", json.dumps({"root": str(root), "source": str(REPOSITORY), "package": "deploy/ubuntu"}) + "\n", 0o600)

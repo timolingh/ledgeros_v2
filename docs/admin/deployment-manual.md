@@ -276,33 +276,18 @@ Expect `Setup complete. Application hostname: ...` and the intended lowercase DN
 
 ### Create the application shell helper
 
-This file is created here, not by setup. It contains only the application name, private IP and Compose command. Infrastructure uses a separate helper. Set the actual assigned private IP after checking `ip -br address`; do not retain the example.
+Setup installs the application and infrastructure helpers separately in `ops/`. Set the approved private IPv4 address in the non-secret `operator-site.env`; leave DNS values as `PENDING` until their provisioning steps. This is a literal key/value file, not shell code: do not source it. The hostname is read from `ops/hostname`; do not add another hostname setting.
 
 ```bash
 ip -br address
-SERVER_IP='192.168.50.20'
-umask 077
-```
-
-Create the following file only for a fresh installation. If it already exists, inspect it and merge the three definitions rather than overwriting local code. Enter `nano /root/ledgeros-site.sh`, paste these **file contents**, substitute the actual private IP, save and exit:
-
-```bash
-APP_HOST=$(cat /srv/ledgeros/ops/hostname) || return 1
-export APP_HOST
-export SERVER_IP='192.168.50.20'
-dc() { /srv/ledgeros/ops/compose.sh "$@"; }
-```
-
-```bash
-chown root:root /root/ledgeros-site.sh
-chmod 0600 /root/ledgeros-site.sh
-bash -n /root/ledgeros-site.sh
-. /root/ledgeros-site.sh
+nano /srv/ledgeros/ops/operator-site.env
+. /srv/ledgeros/ops/operator-application.sh
+ledgeros_require SERVER_IP
 printf '%s\n' "$APP_HOST" "$SERVER_IP"
 python3 /srv/ledgeros/ops/preflight.py
 ```
 
-Require the actual hostname/address and `Preflight passed`. After each SSH reconnect, enter `sudo -i` and source this file again. A missing file is not repaired by sourcing it: return to its creation here. Never source runtime.env or the Caddy environment file. Keep users/integrations closed until acceptance; after containers start, the network/proxy owner must maintain access limited to designated maintenance testers. LedgerOS has no automatic read-only maintenance switch.
+Stop on any failed command. Require the actual hostname/address and `Preflight passed`. After each SSH reconnect, enter `sudo -i` and source `/srv/ledgeros/ops/operator-application.sh` again, then run `ledgeros_require SERVER_IP`. The infrastructure helper is loaded separately when needed. If helper files are absent, use [operator helper adoption](#adopt-packaged-operator-helpers); updating the checkout alone does not update installed code. Never source runtime.env or the Caddy environment file. Keep users/integrations closed until acceptance; after containers start, the network/proxy owner must maintain access limited to designated maintenance testers. LedgerOS has no automatic read-only maintenance switch.
 
 ### Review release images and application limits
 
@@ -334,10 +319,10 @@ python3 /srv/ledgeros/ops/preflight.py
 
 Require `Preflight passed`. The image-tag notice is non-blocking during evaluation, but review/pin, rebuild and retest before acceptance. Resolve any nonzero exit or `Preflight stopped`. Never print unfiltered `dc config` because it can contain secrets.
 
-Build the application image, then save its identity and installed Python package list. Run each command below separately in the same root shell. Stop if any command fails. The first command defines `dc` for this terminal; it does not start services.
+Build the application image, then save its identity and installed Python package list. Run each command below separately in the same root shell. Stop if any command fails. The first command loads the installed `dc` helper for this terminal; it does not start services.
 
 ```bash
-dc() { /srv/ledgeros/ops/compose.sh "$@"; }
+. /srv/ledgeros/ops/operator-application.sh
 dc build web
 ```
 
@@ -479,7 +464,7 @@ Keep the network restrictions from Step 4 in place and retain SSH access. Applic
 For a new or changed Caddy site, the infrastructure module prepares and validates a candidate. Source its helper only after creating it there:
 
 ```bash
-. /root/ledgeros-infrastructure.sh
+. /srv/ledgeros/ops/operator-infrastructure.sh
 python3 /srv/ledgeros/ops/preflight.py --config-only --imported-site /etc/ledgeros-candidate/sites/ledgeros.caddy
 check_ledgeros_site candidate
 ```
@@ -589,7 +574,7 @@ Record the renewal owner, monitoring and actual evidence. The current acceptance
 For a new or changed site, the infrastructure owner completes [production activation](dns-and-certificates.md#phase-10-activate-production-https-in-shared-caddy), including full configuration validation and the appropriate start/reload/restart. Return here after that handoff. For existing unchanged infrastructure, proceed directly to these verification commands; no Caddy activation is needed.
 
 ```bash
-. /root/ledgeros-site.sh
+. /srv/ledgeros/ops/operator-application.sh
 systemctl is-active caddy.service
 set -o pipefail
 curl --fail --silent --show-error http://localhost:2019/config/ |
@@ -702,7 +687,7 @@ Expect enabled units. SSH disconnects after reboot. Record UTC start and recover
 
 ```bash
 sudo -i
-. /root/ledgeros-site.sh
+. /srv/ledgeros/ops/operator-application.sh
 ip -br address
 systemctl status ledgeros.service caddy.service docker.service --no-pager
 dc ps
@@ -1051,10 +1036,10 @@ Supported starting point: the packaged PostgreSQL 16 / Nginx loopback gateway / 
 
 ### Inspect before taking downtime
 
-On Ubuntu root, define the wrapper directly; no previously created shell helper is required:
+On Ubuntu root in an interactive Bash shell, use this temporary alias for the installed Compose executable. It works before legacy helper adoption; no copied function implementation is required:
 
 ```bash
-dc() { /srv/ledgeros/ops/compose.sh "$@"; }
+alias dc='/srv/ledgeros/ops/compose.sh'
 git -C /srv/ledgeros/release status --short
 git -C /srv/ledgeros/release log -1 --format='%H %D'
 dc ps
@@ -1137,7 +1122,7 @@ For a legacy installation **without** `ops/hostname`, use this instead, with the
 python3 /srv/ledgeros/release/deploy/ubuntu/prepare_upgrade.py --hostname "$APP_HOST"
 ```
 
-The tool copies the existing credentials and integration registry into a private candidate and renders the target release's scripts, templates and units. It does not change live files, database, services or Caddy. It rejects unsupported old TLS configuration and a hostname change. Local edits to generated settings/scripts are **not automatically merged**.
+The tool copies the existing credentials, integration registry and `operator-site.env` (when present) into a private candidate and renders the target release's scripts, templates and units. It does not change live files, database, services or Caddy. It rejects unsupported old TLS configuration and a hostname change. Local edits to generated settings/scripts are **not automatically merged**. Operator settings are preserved byte-for-byte; a legacy installation receives a template with pending values and must complete [helper adoption](#adopt-packaged-operator-helpers) in the candidate before promotion.
 
 Set `CANDIDATE` to the exact printed directory, then review differences locally:
 
@@ -1160,6 +1145,49 @@ diff -u /etc/caddy/sites/ledgeros.caddy "$CANDIDATE/ops/ledgeros.caddy"
 
 Require configuration checks passed. An unchanged Caddy fragment needs no activation. If there are intended infrastructure changes, coordinate the candidate/activation procedure in the infrastructure module. Never overwrite an unrelated or customized live proxy configuration to make a byte comparison pass.
 
+### Adopt packaged operator helpers
+
+Use a reviewed release containing the operator helpers. Earlier releases, including `v0.2.0-alpha`, do not supply them. A checkout update alone changes neither installed helpers nor files under `/root`.
+
+For a current installation with `ops/hostname` that is missing only these helper files, run the reviewed release's setup:
+
+```bash
+python3 /srv/ledgeros/release/deploy/ubuntu/setup.py
+HELPER_OPS=/srv/ledgeros/ops
+```
+
+Setup installs absent files and preserves existing files. If installed helper code already exists, use the upgrade candidate process to update it. For legacy installations missing `ops/hostname`, use the upgrade preparation command with the verified existing hostname. Do not use setup reruns to replace customized scripts.
+
+For upgrade candidates only, before promotion select the exact candidate path printed by upgrade preparation. Skip this assignment when adding missing helpers with setup:
+
+```bash
+HELPER_OPS="$CANDIDATE/ops"
+```
+
+For either path, edit the selected settings file:
+
+```bash
+nano "$HELPER_OPS/operator-site.env"
+```
+
+Review `/root/ledgeros-site.sh` and `/root/ledgeros-infrastructure.sh` as text in a local editor. Do not execute/source them to extract values. Transfer only approved literal settings into `operator-site.env`: `SERVER_IP`, `PARENT_DOMAIN`, `DNS_ZONE`, `ACME_DNS_TARGET`, `ACME_EMAIL`, `GCP_PROJECT`, and `ASSIGNED_NS`. Keep unknown custom functions in the original files for separate review; do not discard them or copy executable code into the settings file. Preserve any existing configured settings, and resolve disagreements explicitly. Never copy credentials. Do not copy `APP_HOST` or `CHALLENGE_NAME`; compare the old hostname with the candidate's `hostname` file and stop on a mismatch. Review the `CADDY_*` paths/user for custom proxy layouts.
+
+```bash
+python3 "$HELPER_OPS/operator_config.py" --require SERVER_IP
+bash -n "$HELPER_OPS/operator-application.sh"
+bash -n "$HELPER_OPS/operator-infrastructure.sh"
+```
+
+Require the expected non-secret values and zero exit status. Pending project/nameserver settings are permitted until the infrastructure step requires them. Preserve the original `/root` files unchanged through verification and rollback; do not source them in the new shell. **Candidate path:** return to [Promote, build and migrate](#promote-build-and-migrate) now; do not load the live helpers before promotion. **Setup-only path:** start a new root shell and load the following now. These are also the reconnect commands after promotion:
+
+```bash
+. /srv/ledgeros/ops/operator-application.sh
+ledgeros_require SERVER_IP
+. /srv/ledgeros/ops/operator-infrastructure.sh
+```
+
+Then follow the applicable candidate/live infrastructure validation step. Adoption does not create a Caddy candidate tree or activate Caddy. Keep the old files as rollback references until acceptance; update any local automation that sources them after reviewing its custom behavior. Rollback restores the prior `ops` directory and requires a new shell loading that release's helpers (or the retained legacy helper for a legacy release).
+
 ### Promote, build and migrate
 
 Check gateway/web remain stopped. The saved recovery set and candidate must exist. Move the old directory aside and the candidate into place; neither move deletes the saved settings:
@@ -1168,6 +1196,9 @@ Check gateway/web remain stopped. The saved recovery set and candidate must exis
 cd /root
 mv /srv/ledgeros/ops "$UPGRADE_SAVED/ops-at-promotion"
 mv "$CANDIDATE/ops" /srv/ledgeros/ops
+unalias dc 2>/dev/null || true
+. /srv/ledgeros/ops/operator-application.sh
+ledgeros_require SERVER_IP
 dc config --quiet
 python3 /srv/ledgeros/ops/preflight.py
 dc build web
@@ -1306,7 +1337,7 @@ Use this task only when the owner explicitly chooses to discard the current Ledg
 On Ubuntu root, inspect the actual resources before deleting anything:
 
 ```bash
-dc() { /srv/ledgeros/ops/compose.sh "$@"; }
+. /srv/ledgeros/ops/operator-application.sh
 dc ps -a
 docker volume ls --filter label=com.docker.compose.project=ledgeros-server
 docker inspect ledgeros-server-db-1 --format '{{json .Mounts}}'
@@ -1357,7 +1388,7 @@ fi
 systemctl daemon-reload
 ```
 
-Do not run these moves twice. If interrupted, inspect the recorded retired directory and active paths before resuming. Preserve existing backups as historical data; do not automatically restore them. Keep the infrastructure helper separate. Retire stale application candidate directories outside live Caddy imports only after identifying them; an existing `/etc/ledgeros-candidate` must not be blindly overwritten or activated.
+Do not run these moves twice. If interrupted, inspect the recorded retired directory and active paths before resuming. Preserve existing backups as historical data; do not automatically restore them. Preserve the retired `ops/operator-site.env` for review and copy its approved settings into the fresh installation before reusing infrastructure; the shared Caddy files and credentials remain separate. Retire stale application candidate directories outside live Caddy imports only after identifying them; an existing `/etc/ledgeros-candidate` must not be blindly overwritten or activated.
 
 Use the existing clean checkout instead of cloning over it. Select the approved fresh-install release and actual existing hostname:
 
@@ -1382,7 +1413,7 @@ Continue in this same runbook at [Create the application shell helper](#create-t
 
 ### Prepare the recovery point
 
-Record old name, release, DNS, proxy and client URLs. Arrange a maintenance window and pause users, integrations and scheduled backups. If the old installation has no helper, define `dc` first with `dc() { /srv/ledgeros/ops/compose.sh "$@"; }`. [Capture a frozen recovery checkpoint](#133-capture-a-recovery-checkpoint). Keep `db` running, `web` and `gateway` stopped. Select the approved release containing the Issue #52 installer. Save the current files before adoption:
+Record old name, release, DNS, proxy and client URLs. Arrange a maintenance window and pause users, integrations and scheduled backups. Load `. /srv/ledgeros/ops/operator-application.sh` first. If it is absent, complete [helper adoption](#adopt-packaged-operator-helpers) before this hostname-change task. [Capture a frozen recovery checkpoint](#133-capture-a-recovery-checkpoint). Keep `db` running, `web` and `gateway` stopped. Select the approved release containing the Issue #52 installer. Save the current files before adoption:
 
 ```bash
 SAVED=$(mktemp -d /srv/ledgeros/backups/hostname-XXXXXXXX)
@@ -1443,10 +1474,10 @@ Require the selected name, silent `cmp` and `Preflight passed`. The installer re
 
 ### Activate and verify the reviewed change
 
-Create or update the [infrastructure helper](dns-and-certificates.md#infrastructure-shell-inputs) with the approved DNS parameters and the current two-mode `check_ledgeros_site` function, then reload it. Confirm the newly derived challenge owner and target before proceeding.
+Review the approved DNS parameters in `ops/operator-site.env`, then load the installed [infrastructure helper](dns-and-certificates.md#infrastructure-shell-inputs). The hostname and challenge owner are derived from `ops/hostname`. Confirm the newly derived challenge owner and target before proceeding.
 
 ```bash
-. /root/ledgeros-infrastructure.sh
+. /srv/ledgeros/ops/operator-infrastructure.sh
 test "$APP_HOST" = "${PROPOSED_HOST,,}"
 test "$ACME_DNS_TARGET" = "${PROPOSED_TARGET:?}"
 dig @8.8.8.8 +short CNAME "$CHALLENGE_NAME"
@@ -1472,7 +1503,7 @@ Keep writes paused. Restore the prior release and the saved ops directory as a c
 
 ### Inspect the service
 
-After reconnecting, enter the root shell, load `. /root/ledgeros-site.sh` (which defines `dc`) as in [shell conventions](#create-the-application-shell-helper). Run:
+After reconnecting, enter the root shell, load `. /srv/ledgeros/ops/operator-application.sh` (which defines `dc`) as in [shell conventions](#create-the-application-shell-helper). Run:
 
 ```bash
 dc ps
@@ -1582,7 +1613,7 @@ dc port gateway 8080
 systemctl status ledgeros.service caddy.service --no-pager
 ```
 
-The running check requires the application to be running. If it fails, start with the named setting or component. See [preflight scope](#what-preflight-verifies). For a new site before promotion, use the candidate fragment; an existing unchanged site uses the live fragment. The `check_ledgeros_site` function belongs to `/root/ledgeros-infrastructure.sh`, created in the infrastructure module, not the application helper. For Caddy failure isolate the current invocation; see [certificate diagnostics](dns-and-certificates.md#92-validate-and-start-the-transient-service). Never post complete environment variables, credentials, secret-bearing JSON or accounting snapshots in public issues.
+The running check requires the application to be running. If it fails, start with the named setting or component. See [preflight scope](#what-preflight-verifies). For a new site before promotion, use the candidate fragment; an existing unchanged site uses the live fragment. The `check_ledgeros_site` function is loaded from `/srv/ledgeros/ops/operator-infrastructure.sh`. If it is missing, source that file and stop on a loading error. Missing package files require [operator helper adoption](#adopt-packaged-operator-helpers). A missing Caddy candidate tree requires the infrastructure preparation steps; loading helpers does not create it. For Caddy failure isolate the current invocation; see [certificate diagnostics](dns-and-certificates.md#92-validate-and-start-the-transient-service). Never post complete environment variables, credentials, secret-bearing JSON or accounting snapshots in public issues.
 
 ## Installed configuration reference
 
@@ -1594,6 +1625,9 @@ The running check requires the application to be running. If it fails, start wit
 | `/srv/ledgeros/release` | Approved source checkout, including installer/templates |
 | `/srv/ledgeros/ops` | Root-owned mode 700 installed settings/scripts; files are preserved on setup reruns |
 | `/srv/ledgeros/ops/runtime.env` | Root-owned mode 600 configuration and generated application/database/integration secrets; data file, not a shell script |
+| `/srv/ledgeros/ops/operator-site.env` | Non-secret literal site settings; mode 600, preserved across upgrades. Pending DNS values are checked at the step that needs them. |
+| `/srv/ledgeros/ops/operator-application.sh` | Source after reconnecting for application commands (`dc`) |
+| `/srv/ledgeros/ops/operator-infrastructure.sh` | Source separately for candidate/live Caddy validation |
 | `/srv/ledgeros/ops/compose.sh` | Server Compose wrapper, project `ledgeros-server`, protects environment selection |
 | `/srv/ledgeros/ops/{server_settings.py,compose.server.yml,nginx.conf,ledgeros.caddy,staging.caddy}` | Generated hostname-dependent files; do not separately substitute the hostname |
 | `/srv/ledgeros/ops/{deployment_config.py,preflight.py}` | Installed configuration checks and running validation |

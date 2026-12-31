@@ -8,6 +8,25 @@ The consolidated runbook adds `deploy/ubuntu/prepare_upgrade.py`. It is not pres
 
 The candidate tool renders new scripts/settings/units in a private directory, retains existing runtime credentials and integration configuration, and leaves the live installation untouched. Review custom configuration before promotion. The tool deliberately does not automate service changes, schema migration, proxy activation or accounting reconciliation.
 
+## Operator helper package — issue #57
+
+This change adds installed application and infrastructure helpers and a separate, non-executable `ops/operator-site.env`. Setup preserves existing files. Upgrade preparation preserves the site settings and stages new helper code for review. The installed hostname remains the only hostname source. Older releases do not contain this package; use a reviewed release containing issue #57 and the runbook's [adoption procedure](deployment-manual.md#adopt-packaged-operator-helpers).
+
+Legacy settings are transferred by operator review, without executing or overwriting the old `/root` helper files. Custom functions remain in those files for explicit review. Loading helpers and candidate/live validation do not activate Caddy or prepare missing infrastructure.
+
+Package tests use temporary installation directories and a stubbed `systemd-run`, with the actual packaged preflight checking adapted Caddy JSON and the selected site fragment. This verifies selection and failure propagation, not real Ubuntu service behavior or certificate issuance. Independent Ubuntu/DNS/TLS and operator adoption acceptance remain pending.
+
+Validation on 30 December 2026 used the issue57 working tree based on `ceecbd0`, temporary installer roots, and a new isolated `ledgeros-docs-qa` database. The full suite passed: 239 tests. The final deployment-only rerun passed: 48 tests. Django system checks passed and migration checks reported no changes with the QA database available. Six existing Django CheckConstraint deprecation warnings remain. No application behavior or database migrations changed.
+
+Commands executed from the repository root:
+
+```bash
+docker compose -p ledgeros-docs-qa -f docker-compose.nginx-dev.yml run --rm web sh -c 'python manage.py check && python manage.py makemigrations --check --dry-run && pytest'
+docker compose -f docker-compose.yml run --rm --no-deps web sh -c 'pytest deploy/ubuntu/tests -o addopts= -q && python scripts/check_deployment_docs.py'
+```
+
+The documentation checker passed with zero errors; it checks local links and Bash syntax without executing the procedures. Before live acceptance, an administrator must follow fresh setup or legacy adoption, reconnect and load each helper, validate the prepared candidate and live trees, and confirm that local values and unrelated shared infrastructure remain intact.
+
 ## Executed checks for the consolidation
 
 Validation was run in the isolated `ledgeros-docs-qa` Compose project on Docker Desktop, with the new Nginx development file. It did not operate on docker-forte, shared Caddy, DNS or production books.

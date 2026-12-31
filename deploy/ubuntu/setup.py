@@ -20,6 +20,11 @@ from deployment_config import HOST_FIELDS, host_content, hostname, read_env, rea
 SAFE_PATH = re.compile(r"/[A-Za-z0-9/_.-]+")
 IMAGE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@+-]*")
 FILES = {
+    "operator-site.env": 0o600,
+    "operator_config.py": 0o700,
+    "operator-common.sh": 0o600,
+    "operator-application.sh": 0o600,
+    "operator-infrastructure.sh": 0o600,
     "compose.server.yml": 0o644,
     "Dockerfile": 0o644,
     "Dockerfile.dockerignore": 0o644,

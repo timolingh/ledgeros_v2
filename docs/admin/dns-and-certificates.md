@@ -6,7 +6,7 @@
 
 This module owns private/public DNS, Caddy and certificate lifecycle. Legacy phase numbers are retained for existing links; they describe infrastructure stages, not a requirement to repeat application setup. Use the [production runbook](deployment-manual.md) for application installation, upgrade and acceptance.
 
-**New infrastructure:** choose hostname/IP and approved network access in the runbook worksheet. Create the infrastructure helper below, complete DNS/IAM (Phase 5), and prepare Caddy (Phase 6). Site validation in 6.5–6.6 needs the application installer to have generated its fragment and preflight. Return to the runbook for local backend startup, then complete staging/activation here (Phases 9–10) and return for client/network acceptance.
+**New infrastructure:** choose hostname/IP and approved network access in the runbook worksheet. Load the installed infrastructure helper below, complete DNS/IAM (Phase 5), and prepare Caddy (Phase 6). Site validation in 6.5–6.6 needs the application installer to have generated its fragment and preflight. Return to the runbook for local backend startup, then complete staging/activation here (Phases 9–10) and return for client/network acceptance.
 
 **Existing working infrastructure:** inspect the actual private hostname/address, module-enabled Caddy, imported site, service environment and storage locations. Verify DNS resolves to the approved address; inspect current certificate SAN/expiry and renewal evidence. Compare the generated application fragment and actual upstream `127.0.0.1:18080`, then use Phase 10.3 for read-only effective-route and trusted-health checks once the backend is ready. Do not recreate zones/keys, reload unchanged Caddy or request new certificates merely because the application was reinstalled. An existing certificate does not prove a newly changed credential can renew it.
 
@@ -14,10 +14,11 @@ Record the hostname, private IP, backend, actual imported file/admin endpoint, C
 
 ### Reuse an existing site
 
-Use this path when retaining DNS and Caddy for the same hostname and server, including an application-only reinstall. Run these read-only checks as Ubuntu root after loading the application helper created in runbook Step 3:
+Use this path when retaining DNS and Caddy for the same hostname and server, including an application-only reinstall. Run these read-only checks as Ubuntu root after loading the application helper installed in runbook Step 3:
 
 ```bash
-. /root/ledgeros-site.sh
+. /srv/ledgeros/ops/operator-application.sh
+ledgeros_require SERVER_IP
 getent ahostsv4 "$APP_HOST"
 systemctl is-active caddy
 caddy list-modules | grep -F dns.providers.googleclouddns
@@ -38,63 +39,27 @@ If any check fails, resolve that failure before continuing. Do not recreate DNS 
 
 ## Infrastructure shell inputs
 
-**Where:** Ubuntu root. The name and IP come from the infrastructure worksheet; application installation is not required for DNS provisioning. Create this small, non-secret operator helper once for the remainder of the runbook; it is not an installer feature. Record the intended hostname explicitly so infrastructure provisioning does not depend on installed application files. Compare it with ops/hostname once application setup is complete. Revisit the DNS parameters when a hostname or delegated zone changes. On existing installations merge the function below into the helper, preserving approved site values. Earlier versions always inspected the live directory even when passed a candidate argument. Never source application or Caddy environment files.
+**Where:** Ubuntu root, after application setup has installed the helpers and `ops/hostname`. Preliminary DNS planning/provisioning can use the approved worksheet before application setup; the packaged validation commands require setup first. Use [helper adoption](deployment-manual.md#adopt-packaged-operator-helpers) for an existing installation.
+
+Edit the literal, non-secret site settings. Do not source this settings file or any application/Caddy environment file. `APP_HOST` and `CHALLENGE_NAME` are derived from `ops/hostname`. Do not duplicate them in configuration. The actual project ID and assigned nameserver may remain `PENDING` until their provisioning steps.
 
 ```bash
-umask 077
-nano /root/ledgeros-infrastructure.sh
-```
-
-File contents: replace illustrative values with the worksheet. The actual Cloud project ID and assigned NS can remain explicit placeholders until Step 5. Do not proceed with placeholder values at a dependent step.
-
-```bash
-APP_HOST='ledgeros.example.net'
-export APP_HOST
-export SERVER_IP='192.168.50.20'
-export PARENT_DOMAIN='example.net'
-export DNS_ZONE='acme.example.net'
-export CHALLENGE_NAME="_acme-challenge.$APP_HOST"
-export ACME_DNS_TARGET='ledgeros.acme.example.net'
-export ACME_EMAIL='ops@example.net'
-export GCP_PROJECT='REPLACE_WITH_ACTUAL_PROJECT_ID'
-export ASSIGNED_NS='REPLACE_WITH_ACTUAL_ASSIGNED_NS'
-
-check_ledgeros_site() {
-  (
-    set -o pipefail
-    case "${1:-}" in
-      candidate) config_dir=/etc/ledgeros-candidate ;;
-      live) config_dir=/etc/caddy ;;
-      *) echo "Use check_ledgeros_site candidate or check_ledgeros_site live" >&2; exit 2 ;;
-    esac
-    systemd-run --quiet --wait --pipe --collect --property=User=caddy \
-      --property=EnvironmentFile=/etc/caddy/cloud-dns.env \
-      /usr/bin/caddy adapt --validate --config "$config_dir/Caddyfile" \
-        --adapter caddyfile |
-      python3 /srv/ledgeros/ops/preflight.py --config-only --caddy-json \
-        --imported-site "$config_dir/sites/ledgeros.caddy"
-  )
-}
-```
-
-The helper contains shell code and non-secret settings; make it root-owned, not world-writable. The candidate Caddy check is usable after Caddy is configured (Step 6); the subshell checks the whole pipeline's exit status. It sends adapted JSON directly to preflight instead of dumping it. If a nonstandard shared proxy is used, the proxy owner must adapt the service environment and config path to the actual setup.
-
-```bash
-chown root:root /root/ledgeros-infrastructure.sh
-chmod 0600 /root/ledgeros-infrastructure.sh
-bash -n /root/ledgeros-infrastructure.sh
-. /root/ledgeros-infrastructure.sh
+nano /srv/ledgeros/ops/operator-site.env
+. /srv/ledgeros/ops/operator-infrastructure.sh
+ledgeros_require SERVER_IP PARENT_DOMAIN DNS_ZONE ACME_DNS_TARGET ACME_EMAIL
 printf '%s\n' "$APP_HOST" "$SERVER_IP" "$PARENT_DOMAIN" "$DNS_ZONE" \
   "$CHALLENGE_NAME" "$ACME_DNS_TARGET" "$ACME_EMAIL"
 ```
 
-Expected: actual hostname, private IP and planned DNS values, not the example domain. GCP_PROJECT and ASSIGNED_NS may remain marked pending until their provisioning steps; set the actual values before any command that consumes them. Once application setup has run, confirm `APP_HOST` against `cat /srv/ledgeros/ops/hostname`. DNS-only provisioning does not require that file. Shell variables/functions disappear when you log out; after each SSH reconnect:
+Stop on a loading or validation error. Require approved worksheet values. The installed helper provides `check_ledgeros_site candidate` and `check_ledgeros_site live`; it checks the selected tree, required dependencies, and pipeline failures. It does not prepare a candidate, reload Caddy, or change DNS/IAM. For custom proxy layouts, configure `CADDY_CANDIDATE_DIR`, `CADDY_LIVE_DIR`, `CADDY_ENV_FILE`, `CADDY_BINARY`, and `CADDY_USER` before validation. The candidate and live directories must remain separate.
+
+After every SSH reconnect:
 
 ```bash
 sudo -i
-. /root/ledgeros-infrastructure.sh
+. /srv/ledgeros/ops/operator-infrastructure.sh
+ledgeros_require SERVER_IP PARENT_DOMAIN DNS_ZONE ACME_DNS_TARGET ACME_EMAIL
 ```
-
 
 ## In this reference
 
@@ -181,12 +146,12 @@ Expected: Billing → My projects shows the correct project linked to an active 
 
 Select the dedicated project at the top of [API Library](https://console.cloud.google.com/apis/library). Search **Cloud DNS API** (`dns.googleapis.com`) → open → Enable. Expected: enabled/Manage rather than Enable; check APIs & Services → Enabled APIs & services. If denied, ask for approved Service Usage enable permission; do not enable unrelated APIs. Keep the main company public DNS outside this dedicated project.
 
-On Ubuntu / root, update the worksheet helper with the **recorded actual** project ID:
+On Ubuntu / root, update the site settings with the **recorded actual** project ID:
 
 ```bash
-nano /root/ledgeros-infrastructure.sh
-bash -n /root/ledgeros-infrastructure.sh
-. /root/ledgeros-infrastructure.sh
+nano /srv/ledgeros/ops/operator-site.env
+python3 /srv/ledgeros/ops/operator_config.py --require GCP_PROJECT
+. /srv/ledgeros/ops/operator-infrastructure.sh
 printf 'Cloud project ID: %s\n' "$GCP_PROJECT"
 ```
 
@@ -234,11 +199,12 @@ dig @8.8.8.8 SOA "$DNS_ZONE"
 Then query an actual assigned authoritative nameserver. Set `ASSIGNED_NS` to one **copied from the zone**, not the placeholder, and repeat for each:
 
 ```bash
-ASSIGNED_NS='REPLACE_WITH_ACTUAL_ASSIGNED_NS'
+nano /srv/ledgeros/ops/operator-site.env
+ledgeros_require ASSIGNED_NS
 dig @"$ASSIGNED_NS" "$DNS_ZONE" SOA
 ```
 
-After verifying the direct authoritative result, record one actual assigned NS in `ASSIGNED_NS` in `/root/ledgeros-infrastructure.sh`, validate with `bash -n`, and reload the helper. Expected: trace ends at assigned nameservers; recursive NS set matches Cloud Console; SOA identifies the same zone; direct response has `aa` (authoritative) and `NOERROR`. Example abbreviated output uses `NS_1`, `NS_2`, etc. solely as labels for the actual nameservers:
+After verifying the direct authoritative result, record one actual assigned NS in `ASSIGNED_NS` in `/srv/ledgeros/ops/operator-site.env`, validate with `ledgeros_require ASSIGNED_NS` after reloading the infrastructure helper. Expected: trace ends at assigned nameservers; recursive NS set matches Cloud Console; SOA identifies the same zone; direct response has `aa` (authoritative) and `NOERROR`. Example abbreviated output uses `NS_1`, `NS_2`, etc. solely as labels for the actual nameservers:
 
 ```text
 acme.example.net.  IN NS  NS_1.
@@ -264,6 +230,7 @@ Save and confirm the row. Squarespace appends the parent to a relative name; use
 ```bash
 dig @8.8.8.8 +short CNAME "$CHALLENGE_NAME"
 dig @8.8.8.8 TXT "$CHALLENGE_NAME"
+ledgeros_require ASSIGNED_NS
 dig @"$ASSIGNED_NS" "$ACME_DNS_TARGET" TXT
 ```
 
@@ -568,7 +535,7 @@ For an existing shared proxy, work in the candidate copy and preserve the existi
 **Location:** Ubuntu root / shared Caddy owner. Load the [operator helper](#infrastructure-shell-inputs). It uses the shipped preflight, not a new installer script. Check source, import and effective route:
 
 ```bash
-. /root/ledgeros-infrastructure.sh
+. /srv/ledgeros/ops/operator-infrastructure.sh
 cat /srv/ledgeros/ops/hostname
 grep -nF 'import sites/*.caddy' /etc/ledgeros-candidate/Caddyfile
 python3 /srv/ledgeros/ops/preflight.py --config-only \
@@ -598,7 +565,7 @@ Require no listener on TCP/UDP 18443. A nonexistent transient unit is normal bef
 Use the generated staging fragment (it already contains the canonical hostname and reads `ACME_EMAIL`, `GCP_PROJECT` and `ACME_DNS_TARGET` from the service environment). First check the production candidate and create the separate staging directories. On a first run, copy the generated fragment. For an existing retained test, preserve its configuration/storage and compare the approved settings before reusing them. If the default port is unavailable, change only the staging test copy with owner approval; substitute that port in every check.
 
 ```bash
-. /root/ledgeros-infrastructure.sh
+. /srv/ledgeros/ops/operator-infrastructure.sh
 check_ledgeros_site candidate
 install -d -o caddy -g caddy -m 0700 /var/lib/ledgeros-acme-staging
 install -d -o caddy -g caddy -m 0700 \
@@ -666,7 +633,7 @@ journalctl _SYSTEMD_INVOCATION_ID="$INVOCATION" --no-pager
 | TXT timeout, NXDOMAIN during challenge, SERVFAIL | Compare exact challenge identifier/suffix, public CNAME, assigned NS/SOA, target, propagation and resolver egress; do not manually fabricate TXT |
 | unknown module or missing credential | Check custom binary selection, service user, actual env/drop-in, permissions and pinned versions |
 
-If the Cloud project value is wrong, correct the helper and `/etc/caddy/cloud-dns.env` using Nano as in 6.4; verify metadata again. Stop the failed staging unit (`systemctl stop ledgeros-acme-staging.service`), ensure it is inactive, then rerun 9.2 using the same storage. If a failed transient unit remains registered, inspect status and use `systemctl reset-failed ledgeros-acme-staging.service` for that failed unit before retrying after it is unloaded. Do not delete its account keys or production storage or create repeated certificates blindly. For 403, ask the Cloud owner to inspect Cloud Console → APIs & Services → Enabled APIs, Billing → My projects, IAM, and Logging → Logs Explorer (filter Cloud DNS audit events for the relevant time/account; never publish credentials). Do not broaden IAM to compensate for a wrong project identifier.
+If the Cloud project value is wrong, correct `ops/operator-site.env` and `/etc/caddy/cloud-dns.env` using Nano as in 6.4; verify metadata again. Stop the failed staging unit (`systemctl stop ledgeros-acme-staging.service`), ensure it is inactive, then rerun 9.2 using the same storage. If a failed transient unit remains registered, inspect status and use `systemctl reset-failed ledgeros-acme-staging.service` for that failed unit before retrying after it is unloaded. Do not delete its account keys or production storage or create repeated certificates blindly. For 403, ask the Cloud owner to inspect Cloud Console → APIs & Services → Enabled APIs, Billing → My projects, IAM, and Logging → Logs Explorer (filter Cloud DNS audit events for the relevant time/account; never publish credentials). Do not broaden IAM to compensate for a wrong project identifier.
 
 ### 9.3 Inspect served staging certificate and verify TXT cleanup
 
@@ -684,6 +651,7 @@ Check cleanup with a public recursive resolver and an actual assigned authoritat
 ```bash
 dig @8.8.8.8 +short CNAME "$CHALLENGE_NAME"
 dig @8.8.8.8 TXT "$ACME_DNS_TARGET"
+ledgeros_require ASSIGNED_NS
 dig @"$ASSIGNED_NS" TXT "$ACME_DNS_TARGET"
 ```
 
