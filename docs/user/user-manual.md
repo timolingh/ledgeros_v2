@@ -302,7 +302,9 @@ On the balance sheet, `difference` is assets less liabilities less equity after 
 
 The account list's posted balance is all-time; it will not necessarily equal a period report. Inactive accounts remain in trial balance and balance sheet with their historical amounts. Deactivation prevents new postings, including drafts created before deactivation. Investigate unexplained differences; do not add a balancing plug.
 
-Saved-view accrual drill-down totals currently add unsigned amounts. Recalculate signed detail: revenue credits less debits, expense/asset debits less credits, and liability/equity credits less debits. A 100 sale plus its reversal can display detail total 200 while net revenue is zero. Synthetic earnings has no single real account drill-down; bridge it to cumulative revenue and expense records.
+Saved-view accrual drill-down provides signed `amount` values that sum to `total_amount` and reconcile to the selected report account. Revenue credits, expense/asset debits, and liability/equity credits are positive; opposite sides subtract. A sale of 100 plus its reversal totals zero. `unsigned_amount` and `side` preserve the original journal facts. Do not apply another sign to the already signed `amount`.
+
+For a saved balance-sheet view, request `GET /api/v1/reports/ID/drilldown/?account_code=current_earnings`. The rows show cumulative revenue and expense contributions through the as-of date: revenue increases earnings, expense reduces it, and contra entries reverse those effects. Their signed sum equals the displayed earnings amount, including losses. Each row identifies its original account and journal. This detail uses the same cumulative scope as the balance sheet, not a current-year cutoff. Inactive-account history remains available; unknown accounts and account types outside the selected report return validation errors.
 
 ### Cash basis limitations
 

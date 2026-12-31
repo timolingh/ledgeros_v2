@@ -67,7 +67,17 @@ def _period_payload_for_date(entity: Entity, report_date: date | None) -> dict[s
     }
 
 
-def _journal_line_detail_payload(line: JournalLine) -> dict[str, Any]:
+def _journal_line_detail_payload(line: JournalLine, *, earnings: bool = False) -> dict[str, Any]:
+    from apps.accounting.selectors.balances import normal_balance_amount
+
+    amount = normal_balance_amount(
+        normal_balance=line.account.normal_balance,
+        debits=line.amount if line.side == JournalLine.Side.DEBIT else Decimal("0.00"),
+        credits=line.amount if line.side == JournalLine.Side.CREDIT else Decimal("0.00"),
+    )
+    # Expense balances reduce earnings, while their own account detail is debit-positive.
+    if earnings and line.account.type == Account.AccountType.EXPENSE:
+        amount = -amount
     return {
         "kind": "journal_line",
         "journal_entry_id": line.journal_entry_id,
@@ -79,7 +89,8 @@ def _journal_line_detail_payload(line: JournalLine) -> dict[str, Any]:
         "account_code": line.account.account_code,
         "account_name": line.account.name,
         "side": line.side,
-        "amount": str(money(line.amount)),
+        "amount": str(money(amount)),
+        "unsigned_amount": str(money(line.amount)),
         "description": line.description,
     }
 
@@ -172,17 +183,21 @@ def _cash_basis_detail_rows(*, account: Account, entity: Entity, start_date: dat
     )
 
 
-def _journal_line_detail_rows(*, account: Account, entity: Entity, start_date: date | None = None, end_date: date | None = None) -> list[dict[str, Any]]:
+def _journal_line_detail_rows(*, account: Account | None, entity: Entity, start_date: date | None = None, end_date: date | None = None, earnings: bool = False) -> list[dict[str, Any]]:
     queryset = JournalLine.objects.select_related("account", "journal_entry").filter(
-        account=account,
+        account__entity=entity,
         journal_entry__entity=entity,
         journal_entry__status__in=JournalEntry.ledger_affecting_statuses(),
     )
+    if earnings:
+        queryset = queryset.filter(account__type__in=[Account.AccountType.REVENUE, Account.AccountType.EXPENSE])
+    else:
+        queryset = queryset.filter(account=account)
     if start_date is not None:
         queryset = queryset.filter(journal_entry__date__gte=start_date)
     if end_date is not None:
         queryset = queryset.filter(journal_entry__date__lte=end_date)
-    return [_journal_line_detail_payload(line) for line in queryset.order_by("journal_entry__date", "journal_entry__id", "id")]
+    return [_journal_line_detail_payload(line, earnings=earnings) for line in queryset.order_by("journal_entry__date", "journal_entry__id", "id")]
 
 
 def _cash_basis_pl_from_payments(entity: Entity, start_date: date, end_date: date) -> dict[str, Any]:
@@ -366,45 +381,64 @@ def generate_report_drilldown(
     start_date: date | None = None,
     end_date: date | None = None,
 ) -> dict[str, Any]:
-    entity = entity or get_default_entity()
-    account = Account.objects.get(entity=entity, account_code=account_code)
+    """Read signed supporting amounts using the same date scope as the parent report.
 
+    Account rows use normal-balance signs. Synthetic earnings rows use each
+    revenue/expense line's contribution to cumulative net income. Cash allocation
+    remains the existing payment-application calculation.
+    """
+    entity = entity or get_default_entity()
+    earnings = account_code == "current_earnings" and report_type == ReportView.ReportType.BALANCE_SHEET
     if report_type == ReportView.ReportType.BALANCE_SHEET:
         if as_of is None:
             raise ValidationError({"as_of": "This query parameter is required."})
         if basis != ReportView.Basis.ACCRUAL:
             raise ValidationError("Balance sheet drill-down supports accrual basis only in Epic 4.")
-        rows = _journal_line_detail_rows(account=account, entity=entity, end_date=as_of)
-        return {
-            "report_type": report_type,
-            "basis": basis,
-            "account_code": account.account_code,
-            "account_name": account.name,
-            "period": _period_payload_for_date(entity, as_of),
-            "rows": rows,
-            "total_amount": str(_sum_rows([{"amount": row["amount"]} for row in rows])),
-        }
-
-    if report_type == ReportView.ReportType.PROFIT_AND_LOSS:
+        allowed_types = {Account.AccountType.ASSET, Account.AccountType.LIABILITY, Account.AccountType.EQUITY}
+        dates = {"as_of": str(as_of)}
+        period_date = as_of
+    elif report_type == ReportView.ReportType.PROFIT_AND_LOSS:
         if start_date is None or end_date is None:
             raise ValidationError("Profit and loss drill-down requires both start_date and end_date.")
-        if basis == ReportView.Basis.CASH:
-            rows = _cash_basis_detail_rows(account=account, entity=entity, start_date=start_date, end_date=end_date)
-        elif basis == ReportView.Basis.ACCRUAL:
-            rows = _journal_line_detail_rows(account=account, entity=entity, start_date=start_date, end_date=end_date)
-        else:
+        if start_date > end_date:
+            raise ValidationError("Start date must be on or before end date.")
+        if basis not in {ReportView.Basis.ACCRUAL, ReportView.Basis.CASH}:
             raise ValidationError(f"Unsupported report basis: {basis}")
-        return {
-            "report_type": report_type,
-            "basis": basis,
-            "account_code": account.account_code,
-            "account_name": account.name,
-            "period": _period_payload_for_date(entity, end_date),
-            "rows": rows,
-            "total_amount": str(_sum_rows([{"amount": row["amount"] if row["kind"] == "journal_line" else row["allocated_amount"]} for row in rows])),
-        }
+        allowed_types = {Account.AccountType.REVENUE, Account.AccountType.EXPENSE}
+        dates = {"start_date": str(start_date), "end_date": str(end_date)}
+        period_date = end_date
+    else:
+        raise ValidationError({"report_type": "Unsupported report type."})
 
-    raise ValidationError({"report_type": "Unsupported report type."})
+    account = None
+    if not earnings:
+        try:
+            account = Account.objects.get(entity=entity, account_code=account_code)
+        except Account.DoesNotExist as exc:
+            raise ValidationError({"account_code": "Account does not exist in this entity."}) from exc
+        if account.type not in allowed_types:
+            raise ValidationError({"account_code": "Account type is not included in this report."})
+
+    if report_type == ReportView.ReportType.BALANCE_SHEET:
+        rows = _journal_line_detail_rows(account=account, entity=entity, end_date=as_of, earnings=earnings)
+    elif basis == ReportView.Basis.CASH:
+        rows = _cash_basis_detail_rows(account=account, entity=entity, start_date=start_date, end_date=end_date)
+    else:
+        rows = _journal_line_detail_rows(account=account, entity=entity, start_date=start_date, end_date=end_date)
+    return {
+        "report_type": report_type,
+        "basis": basis,
+        "account_code": "current_earnings" if earnings else account.account_code,
+        "account_name": "Current period earnings" if earnings else account.name,
+        "synthetic": earnings,
+        **dates,
+        "period": _period_payload_for_date(entity, period_date),
+        "rows": rows,
+        "total_amount": str(_sum_rows([
+            {"amount": row["amount"] if row["kind"] == "journal_line" else row["allocated_amount"]}
+            for row in rows
+        ])),
+    }
 
 
 def summarize_period(*, period: AccountingPeriod) -> dict[str, Any]:
