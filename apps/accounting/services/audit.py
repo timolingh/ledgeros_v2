@@ -72,6 +72,7 @@ def audit_failure(*, action, record_type, record_id, source, metadata, user=None
 
 @transaction.atomic
 def delete_accounting_record(*, record, user, source='admin'):
+    record = type(record).objects.select_for_update().get(pk=record.pk)
     fields = [field for field in ('name', 'account_code', 'status', 'date', 'type') if hasattr(record, field)]
     audit_success(action='record_deleted', record=record, user=user, source=source,
                   metadata={'before': snapshot(record, fields) if fields else {}, 'after': None})

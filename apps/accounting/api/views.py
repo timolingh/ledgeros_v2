@@ -513,24 +513,27 @@ class CreditSubmissionView(ApiSubmissionView):
 
 
 class RefundSubmissionView(ApiSubmissionView):
-    serializer_class = ApiCreditCreateSerializer
     required_scope = "credits"
     event_type = "refund.post_requested"
 
     def post(self, request, *args, **kwargs):
         self._authorize_client(request)
-        serializer = self.serializer_class(data=request.data)
+        from apps.accounting.api.ingestion_serializers import ApiRefundCreateSerializer
+        from apps.accounting.services.api_ingestion import submit_refund_event
+        # Old credit-shaped payloads may only replay an existing successful request.
+        legacy = "credit_date" in request.data and "payment_application_id" not in request.data
+        serializer_class = ApiCreditCreateSerializer if legacy else ApiRefundCreateSerializer
+        serializer = serializer_class(data=request.data)
         serializer.is_valid(raise_exception=True)
         idempotency_key = _get_idempotency_key(request)
         auth_context = request.auth
         nonce = auth_context.nonce
         try:
-            response_status_code, response_payload = submit_credit_event(
+            response_status_code, response_payload = submit_refund_event(
                 client_id=request.user.client_id,
                 idempotency_key=idempotency_key,
                 nonce=nonce,
                 payload=serializer.validated_data,
-                event_type=self.event_type,
             )
         except DjangoValidationError as exc:
             raise_drf_validation(exc)

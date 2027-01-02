@@ -34,12 +34,16 @@ class TestBankAccount:
             bank_name="First Bank",
             ledger_account=bank_ledger_account,
         )
+        payroll_ledger = Account.objects.create(
+            entity=entity, account_code="1020", name="Payroll cash",
+            type=Account.AccountType.ASSET, normal_balance=Account.NormalBalance.DEBIT,
+        )
         second = BankAccount.objects.create(
             entity=entity,
             name="Payroll Checking",
             account_number="2222",
             bank_name="First Bank",
-            ledger_account=bank_ledger_account,
+            ledger_account=payroll_ledger,
         )
 
         assert first.entity == entity

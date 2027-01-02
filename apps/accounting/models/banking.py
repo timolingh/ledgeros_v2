@@ -19,6 +19,7 @@ class BankAccount(models.Model):
     account_number = models.CharField(max_length=64)
     bank_name = models.CharField(max_length=255)
     ledger_account = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="bank_accounts")
+    mapping_review_required = models.BooleanField(default=False, editable=False)
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.ACTIVE)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -30,6 +31,8 @@ class BankAccount(models.Model):
                 condition=Q(account_number__gt=""),
                 name="unique_bank_account_number_per_entity",
             ),
+            models.UniqueConstraint(fields=["ledger_account"], condition=Q(mapping_review_required=False),
+                                    name="unique_verified_bank_ledger"),
         ]
         ordering = ["name", "id"]
 
@@ -37,6 +40,8 @@ class BankAccount(models.Model):
         return f"{self.bank_name} - {self.name}"
 
     def clean(self) -> None:
+        if BankAccount.objects.filter(ledger_account_id=self.ledger_account_id).exclude(pk=self.pk).exists():
+            raise ValidationError({"ledger_account": "Each bank account requires a dedicated GL account; shared history requires review."})
         if self.ledger_account.entity_id != self.entity_id:
             raise ValidationError({"ledger_account": "Ledger account must belong to the same entity."})
         if self.ledger_account.type != Account.AccountType.ASSET:
@@ -45,6 +50,8 @@ class BankAccount(models.Model):
             raise ValidationError({"ledger_account": "Bank accounts must link to a debit-normal account."})
         if not self.ledger_account.is_active:
             raise ValidationError({"ledger_account": "Ledger account must be active."})
+        if self.ledger_account.cash_role not in {'unclassified', 'cash', 'bank', 'undeposited'}:
+            raise ValidationError({"ledger_account": "Bank accounts require a cash, bank or undeposited cash-recognition role."})
 
     def current_balance(self) -> Decimal:
         from apps.accounting.selectors.banking import bank_account_balance
@@ -66,6 +73,8 @@ class BankTransaction(models.Model):
         blank=True,
         related_name="bank_transactions",
     )
+    journal_line = models.OneToOneField("JournalLine", on_delete=models.PROTECT, null=True, blank=True,
+                                       related_name="bank_transaction")
     transaction_date = models.DateField()
     amount = models.DecimalField(max_digits=14, decimal_places=2)
     transaction_type = models.CharField(max_length=16, choices=Type.choices)
@@ -134,6 +143,13 @@ class BankReconciliation(models.Model):
     start_date = models.DateField()
     end_date = models.DateField()
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.OPEN)
+    statement_opening_balance = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    opening_cleared_line_ids = models.JSONField(default=list, editable=False)
+    completion_snapshot = models.JSONField(default=dict, editable=False)
+    completed_at = models.DateTimeField(null=True, blank=True, editable=False)
+    replaces = models.OneToOneField("self", on_delete=models.PROTECT, null=True, blank=True,
+                                   related_name="replacement", editable=False)
+    replacement_reason = models.TextField(blank=True, editable=False)
     statement_ending_balance = models.DecimalField(max_digits=14, decimal_places=2)
     cleared_balance = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal("0.00"))
     created_at = models.DateTimeField(auto_now_add=True)
@@ -157,12 +173,15 @@ class BankReconciliationMatch(models.Model):
     statement_line = models.ForeignKey(BankStatementLine, on_delete=models.CASCADE, related_name="matches")
     bank_transaction = models.ForeignKey(BankTransaction, on_delete=models.CASCADE, related_name="reconciliation_matches")
     matched_amount = models.DecimalField(max_digits=14, decimal_places=2)
+    is_current = models.BooleanField(default=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(fields=["statement_line"], name="unique_statement_line_match"),
-            models.UniqueConstraint(fields=["bank_transaction"], name="unique_bank_transaction_match"),
+            models.UniqueConstraint(fields=["statement_line"], condition=Q(is_current=True), name="unique_current_statement_match"),
+            models.UniqueConstraint(fields=["bank_transaction"], condition=Q(is_current=True), name="unique_current_bank_match"),
+            models.UniqueConstraint(fields=["reconciliation", "statement_line"], name="unique_recon_statement_match"),
+            models.UniqueConstraint(fields=["reconciliation", "bank_transaction"], name="unique_recon_bank_match"),
         ]
         ordering = ["id"]
 
@@ -178,8 +197,8 @@ class BankReconciliationMatch(models.Model):
             raise ValidationError("Reconciliation matches must stay within the same entity.")
         if not (self.reconciliation.start_date <= self.statement_line.statement_date <= self.reconciliation.end_date):
             raise ValidationError({"statement_line": "Statement line date must fall within the reconciliation period."})
-        if not (self.reconciliation.start_date <= self.bank_transaction.transaction_date <= self.reconciliation.end_date):
-            raise ValidationError({"bank_transaction": "Bank transaction date must fall within the reconciliation period."})
+        if self.bank_transaction.transaction_date > self.reconciliation.end_date:
+            raise ValidationError({"bank_transaction": "Bank transaction date must fall within the reconciliation period or be an earlier outstanding item."})
         if self.matched_amount <= Decimal("0.00"):
             raise ValidationError({"matched_amount": "Matched amount must be positive."})
         if self.bank_transaction.transaction_type == BankTransaction.Type.DEPOSIT and self.statement_line.amount <= Decimal("0.00"):

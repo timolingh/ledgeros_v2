@@ -607,7 +607,7 @@ def _submit_api_request(
             request_payload=json_safe_payload(request_payload),
         )
     except IntegrityError as exc:
-        raise ValidationError({"nonce": "This nonce has already been used."}) from exc
+        raise ValidationError({"idempotency_key": "This operation is already being processed; retry with the same key and a fresh nonce."}) from exc
 
     with audit_client(client_id):
         status_code, response_payload, domain_object_type, domain_object_id, journal_entry_id = create_response()
@@ -760,13 +760,15 @@ def submit_payment_event(*, client_id: str, idempotency_key: str, nonce: str, pa
                 event_id = payload["existing_sync_event_id"]
                 try:
                     event = SyncEventRecord.objects.select_for_update().get(pk=event_id, entity=entity)
+                    if event.requires_review or event.owner_client_id != client_id:
+                        raise ValidationError({"existing_sync_event_id": "This source event requires ownership/result review before linking."})
                     # Only journals from this authenticated client's generic events
                     # can be linked. Arbitrary journal IDs are never accepted.
                     journal_ids = list(ApiRequestRecord.objects.filter(
                         entity=entity, client_id=client_id, domain_object_type="SyncEventRecord",
                         domain_object_id=str(event.pk), response_status_code__in=[200, 201],
                     ).exclude(journal_entry_id="").values_list("journal_entry_id", flat=True).distinct())
-                    if len(journal_ids) != 1:
+                    if len(journal_ids) != 1 or journal_ids[0] != str(event.journal_entry_id):
                         raise ValidationError({"existing_sync_event_id": "Expected exactly one posted journal owned by this client; reconcile the event manually."})
                     existing_entry = JournalEntry.objects.get(pk=journal_ids[0], entity=entity)
                 except (SyncEventRecord.DoesNotExist, ApiRequestRecord.DoesNotExist, JournalEntry.DoesNotExist, ValueError) as exc:
@@ -797,33 +799,53 @@ def submit_sync_event(*, client_id: str, idempotency_key: str, nonce: str, paylo
     entity = get_default_entity()
     payload_body = payload.get("payload")
     accounting_entries = payload_body.get("accounting_entries") if isinstance(payload_body, dict) else None
-
-    def create_response():
-        sync_event, created = SyncEventRecord.objects.get_or_create(
-            entity=entity,
-            source_system=payload["source_system"],
-            domain_event_type=payload["domain_event_type"],
-            external_id=payload["external_id"],
+    incoming_hash = hash_payload(payload)
+    # The unique source identity serializes first claims; the row lock serializes
+    # subsequent attempts. Both the claim and accounting result commit together.
+    sync_event, created = SyncEventRecord.objects.get_or_create(
+        entity=entity,
+        source_system=payload["source_system"],
+        domain_event_type=payload["domain_event_type"],
+        external_id=payload["external_id"],
+        defaults={
+            "owner_client_id": client_id,
+            "requires_review": False,
+            "source_object_type": payload["source_object_type"],
+            "source_object_id": payload["source_object_id"],
+            "idempotency_key": idempotency_key,
+            "request_hash": incoming_hash,
+            "occurred_at": payload["occurred_at"],
+            "payload": json_safe_payload(payload["payload"]),
+        },
+    )
+    if not created:
+        sync_event = SyncEventRecord.objects.select_for_update().get(pk=sync_event.pk)
+        if sync_event.requires_review or not sync_event.owner_client_id or not sync_event.response_status_code:
+            raise ValidationError({"external_id": "This source event requires operator review before replay."})
+        if sync_event.owner_client_id != client_id:
+            raise ValidationError({"external_id": "This source event belongs to another client."})
+        if sync_event.request_hash != incoming_hash:
+            raise ValidationError({"external_id": "This external id already exists with different data."})
+        # Record the new operation key as an alias, so it cannot later be used
+        # for different content. A replay is not another successful mutation.
+        record, _ = ApiRequestRecord.objects.get_or_create(
+            entity=entity, client_id=client_id, event_type="sync.event_received",
+            idempotency_key=idempotency_key,
             defaults={
-                "source_object_type": payload["source_object_type"],
-                "source_object_id": payload["source_object_id"],
-                "idempotency_key": idempotency_key,
-                "request_hash": hash_payload(payload),
-                "occurred_at": payload["occurred_at"],
-                "payload": json_safe_payload(payload["payload"]),
+                "nonce": nonce, "request_hash": incoming_hash,
+                "request_payload": json_safe_payload(payload),
+                "response_status_code": sync_event.response_status_code,
+                "response_payload": sync_event.response_payload,
+                "domain_object_type": "SyncEventRecord", "domain_object_id": str(sync_event.pk),
+                "journal_entry_id": str(sync_event.journal_entry_id or ""),
             },
         )
-        if not created:
-            incoming_hash = hash_payload(payload)
-            if (
-                sync_event.source_object_type != payload["source_object_type"]
-                or sync_event.source_object_id != payload["source_object_id"]
-                or sync_event.occurred_at != payload["occurred_at"]
-                or sync_event.request_hash != incoming_hash
-            ):
-                raise ValidationError({"external_id": "This external id already exists with different data."})
+        if record.request_hash != incoming_hash or record.domain_object_type != "SyncEventRecord" or record.domain_object_id != str(sync_event.pk):
+            raise ValidationError({"idempotency_key": "This idempotency key was already used with a different payload."})
+        return sync_event.response_status_code, sync_event.response_payload
 
-        response_payload = _build_sync_event_payload(sync_event, client_id=client_id)
+    def create_response():
+        journal_entry = None
         if isinstance(accounting_entries, list) and accounting_entries:
             journal_lines = _resolve_sync_event_journal_lines(entity=entity, accounting_entries=accounting_entries)
             if len(journal_lines) < 2:
@@ -835,14 +857,17 @@ def submit_sync_event(*, client_id: str, idempotency_key: str, nonce: str, paylo
                 source="api",
             )
             sync_event.status = SyncEventRecord.Status.PROCESSED
+            sync_event.journal_entry = journal_entry
+        response_payload = _build_sync_event_payload(sync_event, client_id=client_id)
+        if journal_entry is not None:
             response_payload["journal_entry"] = {
                 "id": journal_entry.id,
                 "status": journal_entry.status,
             }
-            sync_event.save(update_fields=["status", "updated_at"])
+        sync_event.response_status_code = 201
         sync_event.response_payload = response_payload
-        sync_event.save(update_fields=["response_payload", "updated_at"])
-        return 201 if created else 200, response_payload, "SyncEventRecord", sync_event.id, response_payload.get("journal_entry", {}).get("id")
+        sync_event.save(update_fields=["status", "journal_entry", "response_status_code", "response_payload", "updated_at"])
+        return 201, response_payload, "SyncEventRecord", sync_event.id, sync_event.journal_entry_id
 
     return _submit_api_request(
         entity=entity,
@@ -926,6 +951,8 @@ def submit_bank_withdrawal_event(*, client_id: str, idempotency_key: str, nonce:
 
 @transaction.atomic
 def submit_credit_event(*, client_id: str, idempotency_key: str, nonce: str, payload: dict[str, Any], event_type: str = "credit.post_requested") -> tuple[int, dict[str, Any]]:
+    if event_type == "refund.post_requested":
+        return submit_refund_event(client_id=client_id, idempotency_key=idempotency_key, nonce=nonce, payload=payload)
     entity = get_default_entity()
     source_type = payload["source_type"]
     source_reference = payload["source_reference"]
@@ -937,10 +964,10 @@ def submit_credit_event(*, client_id: str, idempotency_key: str, nonce: str, pay
     def create_response():
         if source_type == Payment.SourceType.INVOICE:
             invoice = _find_invoice_by_reference(entity=entity, client_id=client_id, external_invoice_number=source_reference)
-            credit, journal_entry = issue_customer_credit(invoice=invoice, amount=amount, reason=reason, source="api")
+            credit, journal_entry = issue_customer_credit(invoice=invoice, amount=amount, credit_date=payload["credit_date"], reason=reason, source="api")
         else:
             bill = _find_bill_by_reference(entity=entity, client_id=client_id, external_bill_number=source_reference)
-            credit, journal_entry = issue_vendor_credit(bill=bill, amount=amount, reason=reason, source="api")
+            credit, journal_entry = issue_vendor_credit(bill=bill, amount=amount, credit_date=payload["credit_date"], reason=reason, source="api")
         response_payload = _build_credit_payload(credit=credit, journal_entry=journal_entry, client_id=client_id, event_label=event_type)
         return 201, response_payload, "CreditMemo", credit.id, journal_entry.id
 
@@ -953,3 +980,28 @@ def submit_credit_event(*, client_id: str, idempotency_key: str, nonce: str, pay
         request_payload=payload,
         create_response=create_response,
     )
+
+
+@transaction.atomic
+def submit_refund_event(*, client_id: str, idempotency_key: str, nonce: str, payload: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+    from apps.accounting.models import PaymentApplication
+    from apps.accounting.services.refunds import refund_payment_application
+
+    def create_response():
+        if 'payment_application_id' not in payload:
+            raise ValidationError('Refunds now return original payments. Supply payment_application_id, refund_reference, refund_date and amount; use /credits/ for a credit memo.')
+        returned = refund_payment_application(
+            application=PaymentApplication(pk=payload['payment_application_id']),
+            amount=Decimal(str(payload['amount'])), refund_date=payload['refund_date'],
+            refund_reference=payload['refund_reference'], reason=payload.get('reason', ''),
+            client_id=client_id, source='api')
+        response = {'client_id': client_id, 'event_type': 'refund.post_requested',
+            'refund': {'id': returned.pk, 'payment_application_id': returned.application_id,
+                       'payment_id': returned.application.payment_id, 'refund_reference': returned.refund_reference,
+                       'amount': str(returned.amount), 'refund_date': str(returned.refund_date), 'reason': returned.reason},
+            'journal_entry': {'id': returned.journal_entry_id, 'status': returned.journal_entry.status}}
+        return 201, response, 'PaymentRefund', returned.pk, returned.journal_entry_id
+
+    return _submit_api_request(entity=get_default_entity(), client_id=client_id,
+        event_type='refund.post_requested', idempotency_key=idempotency_key, nonce=nonce,
+        request_payload=payload, create_response=create_response)

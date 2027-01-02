@@ -9,10 +9,11 @@ from .ar_ap import (
     InvoiceLine,
     Payment,
     PaymentApplication,
+    PaymentRefund,
     Vendor,
 )
 from .audit import AuditLog
-from .integration import ApiRequestRecord, SyncEventRecord
+from .integration import ApiRequestNonce, ApiRequestRecord, SyncEventRecord
 from .journals import JournalEntry, JournalLine
 from .periods import AccountingPeriod
 from .reporting import ReportView, TaxCode
@@ -27,6 +28,7 @@ __all__ = [
     "AccountingPeriod",
     "AuditLog",
     "ApiRequestRecord",
+    "ApiRequestNonce",
     "SyncEventRecord",
     "Bill",
     "BillLine",
@@ -40,6 +42,7 @@ __all__ = [
     "ReportView",
     "Payment",
     "PaymentApplication",
+    "PaymentRefund",
     "TaxCode",
     "Vendor",
 ]

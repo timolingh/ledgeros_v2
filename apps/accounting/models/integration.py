@@ -5,6 +5,18 @@ from django.db import models
 from .accounts import Entity
 
 
+class ApiRequestNonce(models.Model):
+    """Short-lived client-scoped request reservations, independent of submissions."""
+
+    client_id = models.CharField(max_length=128)
+    nonce = models.CharField(max_length=255)
+    reserved_at = models.DateTimeField()
+    expires_at = models.DateTimeField(db_index=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["client_id", "nonce"], name="unique_reserved_nonce_per_client")]
+
+
 class ApiRequestRecord(models.Model):
     """Persisted API submission used for idempotency and response replay."""
 
@@ -30,7 +42,6 @@ class ApiRequestRecord(models.Model):
                 fields=["entity", "client_id", "event_type", "idempotency_key"],
                 name="unique_api_request_idempotency_per_client_entity_event",
             ),
-            models.UniqueConstraint(fields=["client_id", "nonce"], name="unique_api_request_nonce_per_client"),
         ]
 
     def __str__(self) -> str:
@@ -49,6 +60,12 @@ class SyncEventRecord(models.Model):
     source_system = models.CharField(max_length=128)
     domain_event_type = models.CharField(max_length=128)
     external_id = models.CharField(max_length=255)
+    owner_client_id = models.CharField(max_length=128, blank=True, default="")
+    requires_review = models.BooleanField(default=True)
+    response_status_code = models.PositiveSmallIntegerField(null=True, blank=True)
+    journal_entry = models.ForeignKey(
+        "JournalEntry", on_delete=models.PROTECT, null=True, blank=True, related_name="sync_events"
+    )
     source_object_type = models.CharField(max_length=128)
     source_object_id = models.CharField(max_length=128)
     idempotency_key = models.CharField(max_length=255)
@@ -64,10 +81,6 @@ class SyncEventRecord(models.Model):
     class Meta:
         ordering = ["-created_at", "-id"]
         constraints = [
-            models.UniqueConstraint(
-                fields=["entity", "source_system", "domain_event_type", "idempotency_key"],
-                name="unique_sync_event_idempotency_per_source_event",
-            ),
             models.UniqueConstraint(
                 fields=["entity", "source_system", "domain_event_type", "external_id"],
                 name="unique_sync_event_external_id_per_source_event",

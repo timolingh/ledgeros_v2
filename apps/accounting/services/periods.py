@@ -20,8 +20,10 @@ def create_accounting_period(*, start_date: date, end_date: date, name: str = ""
 def change_period_status(*, period: AccountingPeriod, status: str, user=None, source: str = "manual", reason: str = "") -> AccountingPeriod:
     if status not in AccountingPeriod.Status.values:
         raise ValidationError(f"Unsupported accounting period status: {status}")
-    before = period.status
     with transaction.atomic():
+        current = AccountingPeriod.objects.select_for_update().get(pk=period.pk)
+        period.refresh_from_db()
+        before = current.status
         if status == AccountingPeriod.Status.CLOSED:
             period.mark_closed()
         elif status == AccountingPeriod.Status.LOCKED:

@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import json
 import time
+import uuid
 from datetime import date, datetime, timezone
 from decimal import Decimal
 
@@ -136,7 +137,7 @@ def _signed_headers(
     nonce: str | None = None,
     method: str = "POST",
 ) -> dict[str, str]:
-    nonce = nonce or (f"nonce-{idempotency_key}" if idempotency_key is not None else "nonce-read")
+    nonce = nonce or uuid.uuid4().hex
     body = (
         json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")
         if payload is not None
@@ -178,6 +179,8 @@ def test_invoice_submission_is_idempotent(api_client, api_ingestion_ready):
     )
 
     first = api_client.post("/api/v1/invoices/", payload, format="json", **headers)
+    headers = _signed_headers(client_id="api_full", secret=api_ingestion_ready["clients"]["api_full"],
+        path="/api/v1/invoices/", payload=payload, idempotency_key=headers["HTTP_IDEMPOTENCY_KEY"])
     second = api_client.post("/api/v1/invoices/", payload, format="json", **headers)
 
     assert first.status_code == 201
@@ -205,6 +208,8 @@ def test_customer_submission_is_idempotent(api_client, api_ingestion_ready):
     )
 
     first = api_client.post("/api/v1/customers/", payload, format="json", **headers)
+    headers = _signed_headers(client_id="api_full", secret=api_ingestion_ready["clients"]["api_full"],
+        path="/api/v1/customers/", payload=payload, idempotency_key=headers["HTTP_IDEMPOTENCY_KEY"])
     second = api_client.post("/api/v1/customers/", payload, format="json", **headers)
 
     assert first.status_code == 201
@@ -232,6 +237,8 @@ def test_vendor_submission_is_idempotent(api_client, api_ingestion_ready):
     )
 
     first = api_client.post("/api/v1/vendors/", payload, format="json", **headers)
+    headers = _signed_headers(client_id="api_full", secret=api_ingestion_ready["clients"]["api_full"],
+        path="/api/v1/vendors/", payload=payload, idempotency_key=headers["HTTP_IDEMPOTENCY_KEY"])
     second = api_client.post("/api/v1/vendors/", payload, format="json", **headers)
 
     assert first.status_code == 201
@@ -472,6 +479,8 @@ def test_bank_deposit_submission_posts_bank_transaction(api_client, api_ingestio
     )
 
     first = api_client.post("/api/v1/bank-deposits/", payload, format="json", **headers)
+    headers = _signed_headers(client_id="api_full", secret=api_ingestion_ready["clients"]["api_full"],
+        path="/api/v1/bank-deposits/", payload=payload, idempotency_key=headers["HTTP_IDEMPOTENCY_KEY"])
     second = api_client.post("/api/v1/bank-deposits/", payload, format="json", **headers)
 
     assert first.status_code == 201
@@ -591,6 +600,8 @@ def test_sync_event_submission_is_idempotent(api_client, api_ingestion_ready):
     )
 
     first = api_client.post("/api/v1/sync-events/", payload, format="json", **headers)
+    headers = _signed_headers(client_id="api_full", secret=api_ingestion_ready["clients"]["api_full"],
+        path="/api/v1/sync-events/", payload=payload, idempotency_key=headers["HTTP_IDEMPOTENCY_KEY"])
     second = api_client.post("/api/v1/sync-events/", payload, format="json", **headers)
 
     assert first.status_code == 201
@@ -626,6 +637,8 @@ def test_sync_event_submission_posts_balanced_journal_entry(api_client, api_inge
     )
 
     first = api_client.post("/api/v1/sync-events/", payload, format="json", **headers)
+    headers = _signed_headers(client_id="api_full", secret=api_ingestion_ready["clients"]["api_full"],
+        path="/api/v1/sync-events/", payload=payload, idempotency_key=headers["HTTP_IDEMPOTENCY_KEY"])
     second = api_client.post("/api/v1/sync-events/", payload, format="json", **headers)
 
     assert first.status_code == 201
@@ -641,7 +654,7 @@ def test_sync_event_submission_posts_balanced_journal_entry(api_client, api_inge
 
 
 @pytest.mark.django_db
-def test_credit_and_refund_submissions_create_credit_memos(api_client, api_ingestion_ready):
+def test_credit_creates_memo_and_legacy_refund_requires_migration(api_client, api_ingestion_ready):
     bill_payload = {
         "vendor_code": "API-VEND-001",
         "external_bill_number": "EXT-BILL-001",
@@ -696,8 +709,8 @@ def test_credit_and_refund_submissions_create_credit_memos(api_client, api_inges
 
     assert credit_response.status_code == 201
     assert credit_response.data["credit_memo"]["type"] == "vendor"
-    assert refund_response.status_code == 201
-    assert refund_response.data["event_type"] == "refund.post_requested"
+    assert refund_response.status_code == 400
+    assert "payment_application_id" in str(refund_response.data)
     assert Bill.objects.get(external_source_client_id="api_full", external_bill_number="EXT-BILL-001").status in {Bill.Status.POSTED, Bill.Status.PARTIALLY_PAID, Bill.Status.PAID}
 
 
@@ -826,7 +839,7 @@ def test_existing_card_event_links_once_without_reposting(api_ingestion_ready, s
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("problem", ["amount", "funding", "owner", "reversed"])
+@pytest.mark.parametrize("problem", ["amount", "funding", "owner", "reversed", "review", "event_owner"])
 def test_link_existing_event_rejects_mismatches_without_posting(api_ingestion_ready, settlement_bill, problem):
     from django.core.exceptions import ValidationError
     from apps.accounting.services.api_ingestion import submit_sync_event, submit_payment_event
@@ -845,6 +858,10 @@ def test_link_existing_event_rejects_mismatches_without_posting(api_ingestion_re
         payload["funding_account_code"] = "1000"
     elif problem == "owner":
         ApiRequestRecord.objects.filter(domain_object_type="SyncEventRecord").update(client_id="someone_else")
+    elif problem == "review":
+        SyncEventRecord.objects.filter(pk=old["sync_event"]["id"]).update(requires_review=True)
+    elif problem == "event_owner":
+        SyncEventRecord.objects.filter(pk=old["sync_event"]["id"]).update(owner_client_id="someone_else")
     elif problem == "reversed":
         reverse_journal_entry(entry=JournalEntry.objects.get(pk=old["journal_entry"]["id"]), reversal_date=date(2026, 5, 3), description="Correction")
     before = JournalEntry.objects.count()

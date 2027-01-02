@@ -28,7 +28,7 @@ def account_balance_as_of(account: Account, as_of: date | None = None) -> Decima
 
 def trial_balance_as_of(entity: Entity | None = None, as_of: date | None = None) -> list[dict[str, str]]:
     entity = entity or get_default_entity()
-    accounts = Account.objects.filter(entity=entity, is_active=True).order_by("account_code")
+    accounts = Account.objects.filter(entity=entity).order_by("account_code")
     rows: list[dict[str, str]] = []
     for account in accounts:
         debits, credits = posted_line_totals_as_of(account, as_of=as_of)

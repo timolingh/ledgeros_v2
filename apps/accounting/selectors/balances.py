@@ -47,7 +47,7 @@ def account_balance(account: Account) -> Decimal:
 
 
 def trial_balance(entity: Entity | None = None) -> list[dict[str, str]]:
-    """Return active account balances for the default/entity chart of accounts.
+    """Return all account balances, retaining inactive-account history.
 
     The selector owns read-model/reporting balance math. It intentionally uses
     posted ledger-affecting statuses only, so draft entries are excluded and
@@ -55,7 +55,7 @@ def trial_balance(entity: Entity | None = None) -> list[dict[str, str]]:
     """
 
     entity = entity or get_default_entity()
-    accounts = Account.objects.filter(entity=entity, is_active=True).annotate(
+    accounts = Account.objects.filter(entity=entity).annotate(
         posted_debits=Sum(
             "lines__amount",
             filter=Q(

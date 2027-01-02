@@ -64,6 +64,10 @@ def validate_chart_of_accounts_payload(data: dict[str, Any]) -> list[dict[str, A
                 "is_active": is_active,
             }
         )
+        if 'cash_role' in item:
+            if item['cash_role'] not in Account.CashRole.values:
+                raise ValidationError(f'Invalid cash role for {code}.')
+            validated[-1]['cash_role'] = item['cash_role']
     return validated
 
 
@@ -78,7 +82,7 @@ def import_chart_of_accounts(*, path: str | Path, entity: Entity | None = None, 
             save_account(entity=entity, user=user, source=source, **item)
             created += 1
             continue
-        if any(getattr(account, field) != item[field] for field in ["name", "type", "normal_balance", "is_active"]):
+        if any(getattr(account, field) != item[field] for field in item if field != 'account_code'):
             save_account(account=account, entity=entity, user=user, source=source, **item)
             updated += 1
         else:

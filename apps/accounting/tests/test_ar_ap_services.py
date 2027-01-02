@@ -542,6 +542,7 @@ class TestCreditMemos:
         credit, entry = issue_customer_credit(
             invoice=invoice,
             amount=Decimal("100.00"),
+            credit_date=date(2026, 5, 15),
             reason="Return authorization",
         )
 
@@ -580,6 +581,7 @@ class TestCreditMemos:
         credit, entry = issue_vendor_credit(
             bill=bill,
             amount=Decimal("75.00"),
+            credit_date=date(2026, 5, 15),
             reason="Overcharge correction",
         )
 
@@ -613,7 +615,7 @@ class TestCreditMemos:
         )
         post_invoice(invoice=invoice)
 
-        issue_customer_credit(invoice=invoice, amount=Decimal("100.00"))
+        issue_customer_credit(invoice=invoice, amount=Decimal("100.00"), credit_date=date(2026, 5, 15))
 
         invoice.refresh_from_db()
         assert invoice.status == Invoice.Status.PAID
@@ -670,7 +672,7 @@ class TestARAPBalances:
         assert account_balance(cash_account) == Decimal("600.00")
 
         # Issue 100 credit
-        issue_customer_credit(invoice=invoice, amount=Decimal("100.00"))
+        issue_customer_credit(invoice=invoice, amount=Decimal("100.00"), credit_date=date(2026, 5, 15))
 
         # AR should be 300
         assert account_balance(ar_account) == Decimal("300.00")

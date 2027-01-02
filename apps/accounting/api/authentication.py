@@ -8,11 +8,13 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from django.core.exceptions import ValidationError
+from django.db import DatabaseError
 from django.utils import timezone as django_timezone
 from rest_framework.authentication import BaseAuthentication
 from rest_framework.exceptions import AuthenticationFailed
 
 from apps.accounting.services.api_ingestion import get_api_client_config
+from apps.accounting.services.nonces import reserve_api_nonce, NonceAlreadyUsed
 
 
 HMAC_TIMESTAMP_SKEW_SECONDS = 300
@@ -110,6 +112,10 @@ class ApiClientAuthentication(BaseAuthentication):
             _audit_auth_failure(client_id=client_id, reason="missing_hmac_headers", path=request.path)
             raise AuthenticationFailed("Missing HMAC authentication headers.")
 
+        if len(nonce) > 255:
+            _audit_auth_failure(client_id=client_id, reason="invalid_nonce", path=request.path)
+            raise AuthenticationFailed("API nonce must contain at most 255 characters.")
+
         _validate_timestamp(timestamp)
 
         secret = os.getenv(client.secret_env)
@@ -127,6 +133,15 @@ class ApiClientAuthentication(BaseAuthentication):
                 or not hmac.compare_digest(signature, expected_signature)):
             _audit_auth_failure(client_id=client_id, reason="invalid_signature", path=request.path)
             raise AuthenticationFailed("Invalid API request signature.")
+
+        try:
+            reserve_api_nonce(client_id=client_id, nonce=nonce)
+        except NonceAlreadyUsed:
+            _audit_auth_failure(client_id=client_id, reason="nonce_reused", path=request.path)
+            raise AuthenticationFailed("API request nonce has already been used.") from None
+        except (DatabaseError, RuntimeError):
+            _audit_auth_failure(client_id=client_id, reason="nonce_store_unavailable", path=request.path)
+            raise AuthenticationFailed("API request replay protection is temporarily unavailable.") from None
 
         principal = ApiClientPrincipal(
             client_id=client_id,

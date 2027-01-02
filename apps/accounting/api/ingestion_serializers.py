@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from decimal import Decimal
 
 from rest_framework import serializers
@@ -11,7 +12,7 @@ from apps.accounting.services.entities import get_default_entity
 class ApiLineInputSerializer(serializers.Serializer):
     account_code = serializers.CharField(max_length=32)
     line_description = serializers.CharField(max_length=255, required=False, allow_blank=True, default="")
-    amount = serializers.DecimalField(max_digits=14, decimal_places=2)
+    amount = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=Decimal('0.01'))
 
 
 class _ApiDocumentBaseSerializer(serializers.Serializer):
@@ -46,7 +47,7 @@ class ApiInvoiceCreateSerializer(_ApiDocumentBaseSerializer):
     external_invoice_number = serializers.CharField(max_length=255)
     invoice_date = serializers.DateField()
     due_date = serializers.DateField()
-    total_amount = serializers.DecimalField(max_digits=14, decimal_places=2)
+    total_amount = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=Decimal('0.01'))
     lines = ApiLineInputSerializer(many=True)
 
     def validate(self, attrs):
@@ -66,7 +67,7 @@ class ApiBillCreateSerializer(_ApiDocumentBaseSerializer):
     supplier_invoice_number = serializers.CharField(max_length=255, required=False, allow_blank=True)
     bill_date = serializers.DateField()
     due_date = serializers.DateField()
-    total_amount = serializers.DecimalField(max_digits=14, decimal_places=2)
+    total_amount = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=Decimal('0.01'))
     lines = ApiLineInputSerializer(many=True)
 
     def validate(self, attrs):
@@ -103,6 +104,22 @@ class ApiCreditCreateSerializer(serializers.Serializer):
     credit_date = serializers.DateField()
     amount = serializers.DecimalField(max_digits=14, decimal_places=2)
     reason = serializers.CharField(max_length=255, required=False, allow_blank=True, default="")
+
+
+class ApiRefundCreateSerializer(serializers.Serializer):
+    payment_application_id = serializers.IntegerField(min_value=1)
+    refund_reference = serializers.CharField(max_length=255)
+    refund_date = serializers.DateField()
+    amount = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=Decimal('0.01'))
+    reason = serializers.CharField(max_length=255, required=False, allow_blank=True, default="")
+
+    def to_internal_value(self, data):
+        if not isinstance(data, Mapping):
+            return super().to_internal_value(data)
+        unknown = set(data) - set(self.fields)
+        if unknown:
+            raise serializers.ValidationError({'non_field_errors': ['Unsupported refund fields. Supply payment_application_id, refund_reference, refund_date, amount and optional reason.']})
+        return super().to_internal_value(data)
 
 
 class ApiBankTransactionCreateSerializer(serializers.Serializer):
