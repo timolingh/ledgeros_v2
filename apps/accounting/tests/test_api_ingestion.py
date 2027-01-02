@@ -654,7 +654,7 @@ def test_sync_event_submission_posts_balanced_journal_entry(api_client, api_inge
 
 
 @pytest.mark.django_db
-def test_credit_and_refund_submissions_create_credit_memos(api_client, api_ingestion_ready):
+def test_credit_creates_memo_and_legacy_refund_requires_migration(api_client, api_ingestion_ready):
     bill_payload = {
         "vendor_code": "API-VEND-001",
         "external_bill_number": "EXT-BILL-001",
@@ -709,8 +709,8 @@ def test_credit_and_refund_submissions_create_credit_memos(api_client, api_inges
 
     assert credit_response.status_code == 201
     assert credit_response.data["credit_memo"]["type"] == "vendor"
-    assert refund_response.status_code == 201
-    assert refund_response.data["event_type"] == "refund.post_requested"
+    assert refund_response.status_code == 400
+    assert "payment_application_id" in str(refund_response.data)
     assert Bill.objects.get(external_source_client_id="api_full", external_bill_number="EXT-BILL-001").status in {Bill.Status.POSTED, Bill.Status.PARTIALLY_PAID, Bill.Status.PAID}
 
 

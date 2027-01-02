@@ -140,9 +140,10 @@ class Invoice(models.Model):
         return self.lines.aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
 
     def outstanding_balance(self) -> Decimal:
-        """Outstanding balance = total_amount - sum of applied payments."""
+        """Outstanding = total less original applications plus recorded refunds."""
         applied = self.payment_applications.aggregate(total=Sum("applied_amount"))["total"] or Decimal("0.00")
-        return self.total_amount - applied
+        refunded = PaymentRefund.objects.filter(application__invoice=self).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+        return self.total_amount - applied + refunded
 
     def clean(self) -> None:
         if self.customer.entity_id != self.entity_id:
@@ -238,9 +239,10 @@ class Bill(models.Model):
         return self.lines.aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
 
     def outstanding_balance(self) -> Decimal:
-        """Outstanding balance = total_amount - sum of applied payments."""
+        """Outstanding = total less original applications plus recorded refunds."""
         applied = self.payment_applications.aggregate(total=Sum("applied_amount"))["total"] or Decimal("0.00")
-        return self.total_amount - applied
+        refunded = PaymentRefund.objects.filter(application__bill=self).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+        return self.total_amount - applied + refunded
 
     def clean(self) -> None:
         if self.vendor.entity_id != self.entity_id:
@@ -364,6 +366,27 @@ class PaymentApplication(models.Model):
             raise ValidationError(
                 {"applied_amount": f"Applied amount cannot exceed payment amount of {self.payment.amount}."}
             )
+
+
+class PaymentRefund(models.Model):
+    """An immutable return of an applied payment; originals remain intact."""
+
+    entity = models.ForeignKey(Entity, on_delete=models.PROTECT, related_name="payment_refunds")
+    application = models.ForeignKey(PaymentApplication, on_delete=models.PROTECT, related_name="refunds")
+    journal_entry = models.OneToOneField("JournalEntry", on_delete=models.PROTECT, related_name="payment_refund")
+    client_id = models.CharField(max_length=128, blank=True, default="")
+    refund_reference = models.CharField(max_length=255)
+    refund_date = models.DateField()
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+    reason = models.CharField(max_length=255, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-refund_date", "-id"]
+        constraints = [
+            models.CheckConstraint(condition=Q(amount__gt=0), name="payment_refund_positive_amount"),
+            models.UniqueConstraint(fields=["entity", "client_id", "refund_reference"], name="unique_payment_refund_reference"),
+        ]
 
 
 class CreditMemo(models.Model):

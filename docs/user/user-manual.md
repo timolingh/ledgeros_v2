@@ -235,7 +235,13 @@ Use connected software or technical support, with explicit accountant review of 
 
 **Completion check:** The credit reduces both the correct control balance and document outstanding by the approved amount, with no unintended cash effect or negative outstanding.
 
-The `/refunds/` route currently creates the same credit accounting and application; it does not return cash or link a cash refund to an original payment. Do not use its success response as evidence of a cash refund. Arrange the actual return of funds externally and obtain an accountant-approved recording plan that reconciles cash, the document, and any existing credit without issuing a second credit.
+To record a return of payment funds, use `/refunds/` with the original payment response's `application.id` as `payment_application_id`, a stable `refund_reference`, explicit `refund_date`, positive `amount`, and optional `reason`. Arrange the actual transfer externally: this records the accounting only. Customer refunds debit original AR and credit original funding; vendor refunds received debit original funding and credit original AP. A card-funded vendor payment returns to that card liability. Another funding account cannot be selected.
+
+Partial and full refunds are limited to the original application minus prior refunds. Synthetic credit payments, unlinked historical settlements and reversed settlement/refund journals are ineligible. Dates must be on/after the original document and payment/settlement dates, in an open period. A paid 100 document refunded 30 has 30 outstanding again; returning all 100 restores 100 outstanding. If the sale/purchase also decreases, record a separate credit against that reopened balance. Refunds do not change revenue/expense themselves.
+
+Keep the same refund reference and details on retries, including when changing request keys. Use a fresh request nonce. Changed details under the same reference are rejected. Old successful `/refunds/` credit requests replay their original response; new requests in that old shape fail and must migrate. Historical credits are not reclassified as refunds.
+
+Verify the refund ID, linked original application, journal, date, funding/control accounts and reopened outstanding. Refund records are read-only in Admin. Bill reads show refunded amounts and net paid amounts. Bank balances include the GL movement; link the existing refund bank line for statement matching without posting another withdrawal/deposit. Review any completed reconciliation affected by a backdated refund. Cash-basis reports still await refund recognition under #42.
 
 There is no supported coordinated document void workflow. Reversing a document or settlement journal does not void the document, restore outstanding, or remove applications. Escalate these corrections as linked-record investigations.
 

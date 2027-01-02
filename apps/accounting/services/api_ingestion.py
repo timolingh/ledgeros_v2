@@ -951,6 +951,8 @@ def submit_bank_withdrawal_event(*, client_id: str, idempotency_key: str, nonce:
 
 @transaction.atomic
 def submit_credit_event(*, client_id: str, idempotency_key: str, nonce: str, payload: dict[str, Any], event_type: str = "credit.post_requested") -> tuple[int, dict[str, Any]]:
+    if event_type == "refund.post_requested":
+        return submit_refund_event(client_id=client_id, idempotency_key=idempotency_key, nonce=nonce, payload=payload)
     entity = get_default_entity()
     source_type = payload["source_type"]
     source_reference = payload["source_reference"]
@@ -978,3 +980,28 @@ def submit_credit_event(*, client_id: str, idempotency_key: str, nonce: str, pay
         request_payload=payload,
         create_response=create_response,
     )
+
+
+@transaction.atomic
+def submit_refund_event(*, client_id: str, idempotency_key: str, nonce: str, payload: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+    from apps.accounting.models import PaymentApplication
+    from apps.accounting.services.refunds import refund_payment_application
+
+    def create_response():
+        if 'payment_application_id' not in payload:
+            raise ValidationError('Refunds now return original payments. Supply payment_application_id, refund_reference, refund_date and amount; use /credits/ for a credit memo.')
+        returned = refund_payment_application(
+            application=PaymentApplication(pk=payload['payment_application_id']),
+            amount=Decimal(str(payload['amount'])), refund_date=payload['refund_date'],
+            refund_reference=payload['refund_reference'], reason=payload.get('reason', ''),
+            client_id=client_id, source='api')
+        response = {'client_id': client_id, 'event_type': 'refund.post_requested',
+            'refund': {'id': returned.pk, 'payment_application_id': returned.application_id,
+                       'payment_id': returned.application.payment_id, 'refund_reference': returned.refund_reference,
+                       'amount': str(returned.amount), 'refund_date': str(returned.refund_date), 'reason': returned.reason},
+            'journal_entry': {'id': returned.journal_entry_id, 'status': returned.journal_entry.status}}
+        return 201, response, 'PaymentRefund', returned.pk, returned.journal_entry_id
+
+    return _submit_api_request(entity=get_default_entity(), client_id=client_id,
+        event_type='refund.post_requested', idempotency_key=idempotency_key, nonce=nonce,
+        request_payload=payload, create_response=create_response)

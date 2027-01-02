@@ -18,6 +18,22 @@ from apps.accounting.services.banking import save_bank_account
 from apps.accounting.services.entities import get_default_entity
 from apps.accounting.services.posting import JournalLineInput, assert_line_inputs_balanced, update_draft_journal_entry
 from apps.accounting.services.writes import save_account, save_accounting_period, validate_account_history, validate_period_history
+from apps.accounting.models import PaymentRefund
+
+
+@admin.register(PaymentRefund)
+class PaymentRefundAdmin(AccountingAdminMixin, admin.ModelAdmin):
+    list_display = ['id', 'application', 'refund_reference', 'refund_date', 'amount', 'journal_entry', 'client_id']
+    readonly_fields = [field.name for field in PaymentRefund._meta.fields]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 class AccountAdminForm(forms.ModelForm):

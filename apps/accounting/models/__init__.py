@@ -9,6 +9,7 @@ from .ar_ap import (
     InvoiceLine,
     Payment,
     PaymentApplication,
+    PaymentRefund,
     Vendor,
 )
 from .audit import AuditLog
@@ -41,6 +42,7 @@ __all__ = [
     "ReportView",
     "Payment",
     "PaymentApplication",
+    "PaymentRefund",
     "TaxCode",
     "Vendor",
 ]

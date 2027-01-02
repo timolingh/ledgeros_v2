@@ -153,7 +153,7 @@ def test_credit_audit_failure_rolls_back_every_record(credited_document):
     assert snapshot(credited_document[1]) == before
 
 
-@pytest.mark.parametrize('route', ['credits', 'refunds'])
+@pytest.mark.parametrize('route', ['credits'])
 def test_api_credit_date_and_idempotent_retry(credited_document, route):
     kind, doc, _ = credited_document
     type(doc).objects.filter(pk=doc.pk).update(**{f'external_{kind}_number': 'CREDIT-TARGET', 'external_source_client_id': 'api_full'})
@@ -190,7 +190,7 @@ def test_credit_keeps_first_line_allocation(document):
     assert doc.outstanding_balance() == Decimal('20')
 
 
-@pytest.mark.parametrize('route', ['credits', 'refunds'])
+@pytest.mark.parametrize('route', ['credits'])
 @pytest.mark.parametrize('problem', ['over', 'closed_date', 'scope'])
 def test_api_credit_rejection_is_atomic(credited_document, route, problem):
     kind, doc, _ = credited_document
