@@ -50,6 +50,8 @@ class BankAccount(models.Model):
             raise ValidationError({"ledger_account": "Bank accounts must link to a debit-normal account."})
         if not self.ledger_account.is_active:
             raise ValidationError({"ledger_account": "Ledger account must be active."})
+        if self.ledger_account.cash_role not in {'unclassified', 'cash', 'bank', 'undeposited'}:
+            raise ValidationError({"ledger_account": "Bank accounts require a cash, bank or undeposited cash-recognition role."})
 
     def current_balance(self) -> Decimal:
         from apps.accounting.selectors.banking import bank_account_balance

@@ -244,12 +244,13 @@ def test_migration_preserves_shared_and_ambiguous_history(bank_account, revenue_
     try:
         apps = MigrationExecutor(connection).loader.project_state(old).apps
         Bank = apps.get_model('accounting', 'BankAccount')
+        HistoricalAccount = apps.get_model('accounting', 'Account')
         Tx = apps.get_model('accounting', 'BankTransaction')
         Recon = apps.get_model('accounting', 'BankReconciliation')
         duplicate = Tx.objects.get(pk=ambiguous.pk)
         duplicate.pk = None
         duplicate.save()
-        shared_gl = Account.objects.create(entity=bank_account.entity, account_code='1090', name='Shared legacy', type='asset', normal_balance='debit')
+        shared_gl = HistoricalAccount.objects.create(entity_id=bank_account.entity_id, account_code='1090', name='Shared legacy', type='asset', normal_balance='debit')
         shared = [Bank.objects.create(entity_id=bank_account.entity_id, ledger_account_id=shared_gl.pk,
                   name=f'Legacy {i}', account_number=f'legacy{i}', bank_name='Bank') for i in range(2)]
         legacy = Recon.objects.create(entity_id=bank_account.entity_id, bank_account_id=bank_account.pk,

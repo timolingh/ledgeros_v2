@@ -142,6 +142,11 @@ def save_bank_account(
         audit_action = "bank_account_updated"
 
     bank_account.full_clean()
+    if ledger_account.cash_role == 'unclassified':
+        from apps.accounting.services.writes import save_account
+        save_account(account=ledger_account, entity=entity, account_code=ledger_account.account_code,
+                     name=ledger_account.name, type=ledger_account.type, normal_balance=ledger_account.normal_balance,
+                     is_active=ledger_account.is_active, cash_role='bank', user=user, source=source)
     bank_account.save()
     audit_success(
         action=audit_action,

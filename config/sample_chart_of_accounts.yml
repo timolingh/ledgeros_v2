@@ -1,22 +1,27 @@
 accounts:
   - code: "1000"
     name: Cash
+    cash_role: cash
     type: asset
     normal_balance: debit
   - code: "1010"
     name: Undeposited Funds
+    cash_role: undeposited
     type: asset
     normal_balance: debit
   - code: "1100"
     name: Accounts Receivable
+    cash_role: none
     type: asset
     normal_balance: debit
   - code: "2000"
     name: Accounts Payable
+    cash_role: none
     type: liability
     normal_balance: credit
   - code: "2100"
     name: Credit Card Liability
+    cash_role: card
     type: liability
     normal_balance: credit
   - code: "3000"

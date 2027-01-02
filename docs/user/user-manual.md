@@ -241,7 +241,7 @@ Partial and full refunds are limited to the original application minus prior ref
 
 Keep the same refund reference and details on retries, including when changing request keys. Use a fresh request nonce. Changed details under the same reference are rejected. Old successful `/refunds/` credit requests replay their original response; new requests in that old shape fail and must migrate. Historical credits are not reclassified as refunds.
 
-Verify the refund ID, linked original application, journal, date, funding/control accounts and reopened outstanding. Refund records are read-only in Admin. Bill reads show refunded amounts and net paid amounts. Bank balances include the GL movement; link the existing refund bank line for statement matching without posting another withdrawal/deposit. Review any completed reconciliation affected by a backdated refund. Cash-basis reports still await refund recognition under #42.
+Verify the refund ID, linked original application, journal, date, funding/control accounts and reopened outstanding. Refund records are read-only in Admin. Bill reads show refunded amounts and net paid amounts. Bank balances include the GL movement; link the existing refund bank line for statement matching without posting another withdrawal/deposit. Review any completed reconciliation affected by a backdated refund. Cash-basis reports subtract the original payment allocation on the refund date and restore it if the refund journal is reversed later.
 
 There is no supported coordinated document void workflow. Reversing a document or settlement journal does not void the document, restore outstanding, or remove applications. Escalate these corrections as linked-record investigations.
 
@@ -311,11 +311,17 @@ Saved-view accrual drill-down provides signed `amount` values that sum to `total
 
 For a saved balance-sheet view, request `GET /api/v1/reports/ID/drilldown/?account_code=current_earnings`. The rows show cumulative revenue and expense contributions through the as-of date: revenue increases earnings, expense reduces it, and contra entries reverse those effects. Their signed sum equals the displayed earnings amount, including losses. Each row identifies its original account and journal. This detail uses the same cumulative scope as the balance sheet, not a current-year cutoff. Inactive-account history remains available; unknown accounts and account types outside the selected report return validation errors.
 
-### Cash basis limitations
+### Cash basis checks
 
-Cash P&L recognizes payment applications on payment dates, excluding synthetic credit applications. It does not recognize on bank clearing and is not a complete conversion of GL activity to cash basis. Direct cash journals and bank fees can be omitted; mixed asset/expense bills can be overstated; settlement reversals, card funding, credits, and independently rounded allocations can produce inappropriate totals.
+Cash P&L recognizes verified payment applications on their settlement journal dates. Refunds reduce the original allocation on the refund journal date; settlement reversals subtract on their reversal date, and refund reversals restore recognition on theirs. Earlier periods retain their original activity. Credits alone have no cash recognition and do not redistribute payment allocations.
 
-For example, full payment of a 100 bill with asset 80 and expense 20 currently reports cash expense 100. Treat cash output as a schedule requiring accountant review. Reconcile applications and funding to the chosen cash accounting treatment and retain an externally reviewed reconciliation before relying on it for financial reporting.
+Before relying on a cash report, inspect **`complete`** and **`review_items`** in both the report and drill-down. If incomplete, totals are only the verified portion. Review the listed application, journal and account identifiers with technical support; do not treat an omitted or ambiguous event as zero economic activity. Reports do not repair records.
+
+Classify funding accounts using **Cash role** in Accounts, core account API `cash_role`, or chart YAML. Choose cash, bank, undeposited funds, card, or explicitly not cash funding (`none`). Unclassified funding is flagged rather than assumed eligible. Asset accounts support cash/bank/undeposited roles; liability accounts support card. The initial classification of historical accounts is audited and can change recomputed reports. Once classified with posted history, the role is protected against changes. Existing exact reserved accounts and unambiguous bank mappings are adopted during migration; review other accounts, including credit cards. Do not classify ordinary loan liabilities as cards.
+
+A card-funded vendor payment recognizes the purchase when applied; paying the card balance does not recognize it again. Bank clearing and transfers between funding accounts also create no second recognition. Unambiguous direct cash journals and bank fees are included. Compound journals mixing cash and noncash sources, or cash movements against AR/AP without an application link, require review.
+
+Payments allocate across every original document line. A 100 bill with asset 80 and expense 20 recognizes expense 10 on a 50 payment, and expense 20 when fully paid. Residual cents are allocated deterministically with cumulative tracking; full refunds exactly undo the original allocated cents. Detail rows expose signed amounts, recognition dates and supporting journal/source IDs and sum exactly to their parent account total.
 
 ### Save a reusable definition
 
@@ -408,6 +414,6 @@ After each submission, retain document/payment/application IDs as applicable and
 
 At 31 January, the expected balances are Cash debit 350.00, AR debit 400.00, AP zero, revenue credit 1,000.00, and supplies expense debit 250.00. Ending debit balances total 1,000.00 and ending credit balances total 1,000.00. Accrual P&L net income is 750.00. Balance-sheet assets are 750.00, liabilities zero, and derived earnings in equity 750.00, giving `difference` zero.
 
-Under the current application's payment-application cash calculation, this simple example yields revenue 600.00, expense 250.00, and net income 350.00. This example does not resolve the mixed-account, direct-journal, credit or reversal limitations described in the reporting section.
+With verified settlement links and classified funding accounts, cash P&L for this example yields revenue 600.00, expense 250.00, and net income 350.00. Confirm the report is complete and retain its supporting detail.
 
 Do not add separate bank deposits/withdrawals for the same receipt and payment just to populate operational bank records; they would post additional journals. Request support to link these existing GL lines for matching without reposting, then verify the completed reconciliation snapshot against the statement.

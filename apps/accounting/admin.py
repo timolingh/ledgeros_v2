@@ -17,7 +17,7 @@ from apps.accounting.services.reporting import save_report_view, save_tax_code
 from apps.accounting.services.banking import save_bank_account
 from apps.accounting.services.entities import get_default_entity
 from apps.accounting.services.posting import JournalLineInput, assert_line_inputs_balanced, update_draft_journal_entry
-from apps.accounting.services.writes import save_account, save_accounting_period, validate_account_history, validate_period_history
+from apps.accounting.services.writes import save_account, save_accounting_period, validate_account_history, validate_period_history, validate_cash_role_history
 from apps.accounting.models import PaymentRefund
 
 
@@ -37,6 +37,7 @@ class PaymentRefundAdmin(AccountingAdminMixin, admin.ModelAdmin):
 
 
 class AccountAdminForm(forms.ModelForm):
+    cash_role = forms.ChoiceField(choices=Account.CashRole.choices, required=False)
     class Meta:
         model = Account
         exclude = ["entity"]
@@ -45,6 +46,8 @@ class AccountAdminForm(forms.ModelForm):
         data = super().clean()
         if "type" in data and "normal_balance" in data:
             validate_account_history(self.instance, type=data["type"], normal_balance=data["normal_balance"])
+        data['cash_role'] = data.get('cash_role') or self.instance.cash_role
+        validate_cash_role_history(self.instance, cash_role=data['cash_role'])
         return data
 
 
@@ -64,8 +67,8 @@ class AccountingPeriodAdminForm(forms.ModelForm):
 class AccountAdmin(AccountingAdminMixin, admin.ModelAdmin):
     form = AccountAdminForm
     exclude = ["entity"]
-    list_display = ["account_code", "name", "type", "normal_balance", "posted_balance", "is_active"]
-    list_filter = ["type", "normal_balance", "is_active"]
+    list_display = ["account_code", "name", "type", "normal_balance", "cash_role", "posted_balance", "is_active"]
+    list_filter = ["type", "normal_balance", "cash_role", "is_active"]
     search_fields = ["account_code", "name"]
     readonly_fields = ["posted_balance"]
 
@@ -83,6 +86,7 @@ class AccountAdmin(AccountingAdminMixin, admin.ModelAdmin):
             type=obj.type,
             normal_balance=obj.normal_balance,
             is_active=obj.is_active,
+            cash_role=obj.cash_role,
         )
 
 

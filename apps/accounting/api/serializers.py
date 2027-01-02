@@ -38,7 +38,7 @@ class AccountSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Account
-        fields = ["id", "account_code", "name", "type", "normal_balance", "is_active", "posted_balance", "created_at", "updated_at"]
+        fields = ["id", "account_code", "name", "type", "normal_balance", "is_active", "cash_role", "posted_balance", "created_at", "updated_at"]
         read_only_fields = ["id", "posted_balance", "created_at", "updated_at"]
 
     def get_posted_balance(self, obj: Account) -> str:
@@ -57,6 +57,7 @@ class AccountSerializer(serializers.ModelSerializer):
             type=validated_data.get("type", instance.type),
             normal_balance=validated_data.get("normal_balance", instance.normal_balance),
             is_active=validated_data.get("is_active", instance.is_active),
+            cash_role=validated_data.get("cash_role"),
         )
 
 

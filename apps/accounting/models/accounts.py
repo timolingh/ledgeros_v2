@@ -42,6 +42,14 @@ class Entity(models.Model):
 
 
 class Account(models.Model):
+    class CashRole(models.TextChoices):
+        UNCLASSIFIED = 'unclassified', 'Needs classification'
+        NONE = 'none', 'Not cash funding'
+        CASH = 'cash', 'Cash'
+        BANK = 'bank', 'Bank'
+        UNDEPOSITED = 'undeposited', 'Undeposited funds'
+        CARD = 'card', 'Credit card'
+
     class AccountType(models.TextChoices):
         ASSET = "asset", "Asset"
         LIABILITY = "liability", "Liability"
@@ -59,6 +67,7 @@ class Account(models.Model):
     type = models.CharField(max_length=32, choices=AccountType.choices)
     normal_balance = models.CharField(max_length=8, choices=NormalBalance.choices)
     is_active = models.BooleanField(default=True)
+    cash_role = models.CharField(max_length=16, choices=CashRole.choices, default=CashRole.UNCLASSIFIED)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -85,6 +94,13 @@ class Account(models.Model):
         expected = self.expected_normal_balance(self.type)
         if self.normal_balance != expected:
             raise ValidationError({"normal_balance": f"{self.type} accounts must normally be {expected}."})
+        if self.cash_role in {'cash', 'bank', 'undeposited'} and self.type != 'asset':
+            raise ValidationError({'cash_role': 'Cash, bank and undeposited funding must be asset accounts.'})
+        if self.cash_role == 'card' and self.type != 'liability':
+            raise ValidationError({'cash_role': 'Card funding must be a liability account.'})
+        if (self.pk and self.cash_role not in {'unclassified', 'cash', 'bank', 'undeposited'}
+                and self.bank_accounts.exists()):
+            raise ValidationError({'cash_role': 'An account linked to a bank cannot be classified as nonfunding or card funding.'})
 
     def posted_balance(self) -> Decimal:
         """Compatibility wrapper for callers that still ask the account directly.

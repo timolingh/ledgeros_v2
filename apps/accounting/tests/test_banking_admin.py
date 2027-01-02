@@ -43,7 +43,12 @@ def test_admin_add_bank_account(admin_client, admin_user, ledger_account):
     assert bank_account.entity_id == ledger_account.entity_id
     assert bank_account.ledger_account == ledger_account
     audit = AuditLog.objects.get(action="bank_account_created")
-    assert AuditLog.objects.count() == 1
+    assert AuditLog.objects.count() == 2
+    classification = AuditLog.objects.get(action='account_updated')
+    assert classification.record_id == str(ledger_account.pk)
+    assert classification.user == admin_user and classification.source == 'admin'
+    assert classification.metadata['before']['cash_role'] == 'unclassified'
+    assert classification.metadata['after']['cash_role'] == 'bank'
     assert audit.record_type == "BankAccount"
     assert audit.record_id == str(bank_account.pk)
     assert audit.user == admin_user
@@ -84,7 +89,12 @@ def test_admin_edit_preserves_entity_and_audits_original_values(
     assert bank_account.entity_id == ledger_account.entity_id
     assert bank_account.name == "Operating Checking"
     audit = AuditLog.objects.get(action="bank_account_updated")
-    assert AuditLog.objects.count() == 1
+    assert AuditLog.objects.count() == 2
+    classification = AuditLog.objects.get(action='account_updated')
+    assert classification.record_id == str(ledger_account.pk)
+    assert classification.user == admin_user and classification.source == 'admin'
+    assert classification.metadata['before']['cash_role'] == 'unclassified'
+    assert classification.metadata['after']['cash_role'] == 'bank'
     assert audit.record_id == str(bank_account.pk)
     assert audit.user == admin_user
     assert audit.source == "admin"
@@ -103,6 +113,7 @@ def test_admin_edit_preserves_entity_and_audits_original_values(
         ("inactive", "Ledger account must be active."),
         ("non_asset", "Bank accounts must link to an asset account."),
         ("credit_normal", "Bank accounts must link to a debit-normal account."),
+        ("non_funding", "Bank accounts require a cash, bank or undeposited cash-recognition role."),
     ],
 )
 def test_admin_add_rejects_invalid_ledger_account(admin_client, ledger_account, invalid_kind, error):
@@ -112,8 +123,10 @@ def test_admin_add_rejects_invalid_ledger_account(admin_client, ledger_account, 
         ledger_account.is_active = False
     elif invalid_kind == "non_asset":
         ledger_account.type = Account.AccountType.EXPENSE
-    else:
+    elif invalid_kind == 'credit_normal':
         ledger_account.normal_balance = Account.NormalBalance.CREDIT
+    else:
+        ledger_account.cash_role = 'none'
     ledger_account.save()
 
     response = admin_client.post(

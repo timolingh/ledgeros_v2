@@ -40,13 +40,17 @@ def validate_period_history(period, *, start_date, end_date, name):
 
 
 @transaction.atomic
-def save_account(*, account: Account | None = None, entity: Entity | None = None, account_code: str, name: str, type: str, normal_balance: str, is_active: bool = True, user=None, source: str = "manual") -> Account:
+def save_account(*, account: Account | None = None, entity: Entity | None = None, account_code: str, name: str, type: str, normal_balance: str, is_active: bool = True, cash_role: str | None = None, user=None, source: str = "manual") -> Account:
     entity = entity or get_default_entity()
-    fields = ("account_code", "name", "type", "normal_balance", "is_active")
+    fields = ("account_code", "name", "type", "normal_balance", "is_active", "cash_role")
     if account is not None and account.pk:
         current = Account.objects.select_for_update().get(pk=account.pk)
         validate_account_history(current, type=type, normal_balance=normal_balance)
+        cash_role = current.cash_role if cash_role is None else cash_role
+        validate_cash_role_history(current, cash_role=cash_role)
         account.entity_id = current.entity_id
+    elif cash_role is None:
+        cash_role = reserved_cash_role(account_code, name, type, normal_balance)
     before = snapshot(account, fields)
     if account is None:
         account = Account(entity=entity, account_code=account_code, name=name, type=type, normal_balance=normal_balance, is_active=is_active)
@@ -58,11 +62,30 @@ def save_account(*, account: Account | None = None, entity: Entity | None = None
         account.is_active = is_active
         if not account.entity_id:
             account.entity = entity
+    account.cash_role = cash_role
     account.full_clean()
     account.save()
     audit_success(action="account_created" if before is None else "account_updated", record=account, user=user, source=source,
                   metadata={"before": before, "after": snapshot(account, fields)})
     return account
+
+
+def reserved_cash_role(code, name, account_type, normal_balance):
+    if account_type == 'asset' and normal_balance == 'debit':
+        if (code, name) == (CASH_ACCOUNT_CODE, CASH_ACCOUNT_NAME):
+            return 'cash'
+        if (code, name) == (UNDEPOSITED_FUNDS_ACCOUNT_CODE, UNDEPOSITED_FUNDS_ACCOUNT_NAME):
+            return 'undeposited'
+    return 'none' if account_type in {'revenue', 'expense', 'equity'} else 'unclassified'
+
+
+def validate_cash_role_history(account, *, cash_role):
+    if account is None or not account.pk:
+        return
+    current = Account.objects.get(pk=account.pk)
+    if (current.cash_role != 'unclassified' and current.cash_role != cash_role
+            and current.lines.filter(journal_entry__status__in=JournalEntry.ledger_affecting_statuses()).exists()):
+        raise ValidationError({'cash_role': 'A classified account with posted history cannot change cash-recognition role.'})
 
 
 @transaction.atomic
