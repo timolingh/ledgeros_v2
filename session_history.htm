@@ -4610,3 +4610,66 @@ The user asked to read this history and identify progress through the proposed c
 At the end of implementation, branch `bug_fix_2` was clean at `ec2084e`. All four commits were local and had not been pushed. Proposed commits through **8** are complete; **9** is the next proposed commit.
 
 The user then requested appending this session to the history. This section records that continuation in `session_history.htm`; the history append itself is a separate working-tree change.
+
+
+---
+
+# Session continuation — proposed commits 9–10 (2027-01-01)
+
+This section summarizes the session; it is not a verbatim transcript.
+
+The user requested reading this history and identifying current progress. Commits 1–8 were complete, with commit 9 next. The user reviewed and approved the refund decisions, directed implementation of commit 9, then reviewed and approved the cash-recognition decisions and directed implementation of commit 10. During implementation the user asked to continue from the current position. After completion, the user asked what remained and requested this history append.
+
+## Completed commits
+
+| Proposed commit | Git commit | Result | Validation |
+|---|---|---|---|
+| 9 | `18f4c94` — Implement customer and vendor payment refunds | #41: return original payment funds, reopen document balances, enforce refund limits and stable references, preserve original settlements and historical credit-alias replay. | Final full suite: 625 tests passed. |
+| 10 | `34ddac3` — Reconcile cash-basis recognition and allocation | #42: explicit funding roles, shared signed recognition for totals/detail, mixed-line allocation, exact cents, dated refunds/reversals, direct cash activity, and incomplete-report flags. | Full suite: 686 tests passed; subsequent final targeted cash/banking checks: 91 passed, including the last classification guard. These counts overlap and are not additive. |
+
+Both changes include PRD and user-manual updates. All ten proposed commits are now implemented.
+
+## Approved refund policy and implementation (#41)
+
+- A refund returns an original applied payment and reopens invoice/bill outstanding. Reducing or cancelling the sale/purchase remains a separate credit operation. For example, refunding 30 from a fully paid 100 invoice restores 30 outstanding; a separate 30 credit can then clear it.
+- Require a linked, posted, unreversed original settlement and a positive whole-cent amount no greater than the application less previous refunds. Synthetic credit payments and ambiguous historical applications are ineligible. Refunded funds do not replenish the original payment's application availability.
+- Use the original settlement accounts: customer refunds debit original AR and credit original funding; vendor refunds received debit original funding and credit original AP. Card-funded vendor payments return to the original card liability. Alternate refund funding is outside this commit.
+- Require an explicit refund date in an open period, on/after the original document and payment/settlement dates. Preserve original records; refund, journal, document status and success audit commit atomically.
+- New `/api/v1/refunds/` submissions require `payment_application_id`, stable `refund_reference`, `refund_date`, positive `amount`, and optional `reason`. The route retains scope `credits` and event `refund.post_requested`. References prevent duplicate refunds even under a different request key; changed details under the same reference reject.
+- New credit-shaped refund requests reject with migration guidance. Previously successful requests replay their stored response unchanged; historical credit records are not reclassified as refunds. `/credits/` remains the credit route.
+- Migration `0016_payment_refunds` adds `PaymentRefund`. The shared service is `refund_payment_application`; refund records are read-only in Admin. Bill reads include refunded amounts, net paid amounts and reopened outstanding. Bank GL balances include refund lines, which can be linked for reconciliation without reposting.
+- Generic journal reversal still does not repair the operational subledger. Reversed source/refund journals require review and do not automatically restore refund availability.
+
+The refund tests cover partial/full returns, original-account preservation, card funding, legacy replay, client scope, concurrent refunds and settlement operations, rollback, bank linkage and backdated reconciliation review. An added unsupported-field test caught a server-error response; it was corrected to return validation errors before the final 625-test run.
+
+## Approved cash-recognition policy and implementation (#42)
+
+- Recognize on the posted settlement journal date, rather than payment metadata, bank clearing or reconciliation. Explicitly classified cash, bank, undeposited-funds and card accounts qualify. Card-funded vendor purchases recognize when applied; later card repayment creates no second expense. Arbitrary assets and liabilities are not presumed eligible funding.
+- Allocate across all original document lines before selecting revenue/expense portions. Keep original proportions fixed despite later credits. A bill containing asset 80 and expense 20 recognizes cash expense 10 on a 50 payment and 20 when fully paid. Credits alone recognize no cash.
+- Use deterministic whole-cent allocation with cumulative tracking, remaining line capacities and stable source-line ID ties. Refunds undo the original application's allocated cents, including rounding residuals; full refunds reconcile exactly.
+- Preserve original-period recognition. Payment reversals subtract on their reversal dates; refunds subtract on refund dates; refund reversals restore their shares on reversal dates. Reversals dated before their originals are explicitly flagged. Reversing only a source document requires review rather than assuming cash returned.
+- Include unambiguous direct cash revenue, expenses and bank fees. Exclude transfers and domain journals already accounted for through settlements/refunds. Compound cash/noncash journals and cash/control movements lacking application attribution require review.
+- Cash reports and drill-down expose `complete` and `review_items`. Incomplete totals are known subtotals, not a complete financial result. Both outputs use the same signed recognition stream and review list, with supporting source and journal identifiers. Reporting does not post adjustments or repair historical records.
+
+Migration `0017_cash_recognition_roles` adds account `cash_role`: `unclassified`, `none`, `cash`, `bank`, `undeposited`, or `card`. It adopts exact reserved account definitions, unambiguous bank mappings and known counterparty controls; uncertain historical assets/liabilities remain unclassified. Card-like names alone do not establish a card role. Admin, core account API and chart import share audited classification saves. Initial classification of historical accounts is allowed; an already classified account with posted history cannot change role. Bank-linked accounts cannot be classified as nonfunding, including before their first posting. The sample chart includes explicit card/control roles.
+
+The calculation lives in `apps/accounting/selectors/cash_recognition.py`. Existing posting audit references supply source-journal identifiers; actual GL facts are validated before use. Missing or ambiguous evidence is flagged. Accrual reporting remains intact; cash-basis balance sheet and tax conversion remain outside scope.
+
+Tests cover mixed and contra lines, cumulative cent allocation, partial/full refund reconciliation, date boundaries, source and settlement reversals, credits, inactive history, card repayment, clearing transfers, fees, incomplete API output, classification protection across write surfaces, migration adoption and read-only reporting. Existing bank-admin tests were updated to verify the additional classification audit. An older migration test was corrected to use the historical Account model while operating on an older schema. Final review added coverage for nonfunding bank selections, same-account legacy settlements, reversals preceding future-dated original payments, and bank-role consistency before first posting.
+
+## Validation and cleanup
+
+- Both commits passed Django system checks, migration drift/application checks, documentation validation, static-file collection and Nginx smoke checks covering health, static CSS, CSRF login and a protected password save.
+- Documentation validation checked 25 documents and 168 Bash blocks, with 387 local links for commit 9 and 393 for commit 10; zero errors.
+- Six existing Django deprecation warnings remained in the test runs.
+- A package-mirror delay during the refund build was avoided by using the existing local `ledgeros_v2-web` image with the current checkout mounted. Validation used disposable Docker projects `ledgeros-refund-qa` and `ledgeros-cash-qa`.
+- One cash-reporting smoke attempt received a transient 502 during development-server reload. Container logs confirmed the reload; subsequent smoke checks passed. An earlier premature progress statement about that attempt was corrected.
+- Disposable QA containers, networks and volumes were removed after validation.
+
+## Remaining work and repository state
+
+The ten-commit implementation plan is complete. Release/adoption work remains: review/merge and deploy the changes, apply migrations, classify uncertain funding accounts, and resolve cash-report review items before relying on complete results. The broader PRD backlog still includes coordinated document voids/reversals, unapplied credits, allocation of credits beyond the first line, AR/AP aging and fuller GL reports, saved-report settings currently stored but ignored, CSV workflows, tax calculations, integration failure visibility and production operational gaps.
+
+At implementation completion, `bug_fix_2` was clean at `34ddac3`, with commits 9–10 local and two commits ahead of the recorded remote branch. At the time of this append, HEAD remained `34ddac3` and Git reported no ahead/behind difference against the local `origin/bug_fix_2` tracking ref; no remote fetch was performed for this history update.
+
+This append is a separate, uncommitted working-tree change to `session_history.htm`.
